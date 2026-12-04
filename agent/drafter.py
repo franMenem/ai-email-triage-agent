@@ -6,6 +6,7 @@ Uses the async client, the system prompt and tools of the chosen profile
 While Claude asks for tools, they run (tools.py) and the results go back to it.
 """
 
+import asyncio
 import re
 from dataclasses import replace
 
@@ -143,7 +144,11 @@ async def _draft(
         for block in response.content:
             if block.type == "tool_use":
                 with tracing.tool_span(block.name, block.input) as record:
-                    text = run_tool(block.name, block.input, email)
+                    # In a worker thread: the tools hit sqlite and the embedding
+                    # model, and must not block the server's event loop
+                    text = await asyncio.to_thread(
+                        run_tool, block.name, block.input, email
+                    )
                     record(text)
                 if trace is not None:
                     trace.append(

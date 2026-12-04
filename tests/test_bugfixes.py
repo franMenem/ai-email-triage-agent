@@ -7,6 +7,7 @@ import asyncio
 import base64
 import json
 import sys
+import time
 import types
 from types import SimpleNamespace as NS
 
@@ -824,3 +825,35 @@ def test_strip_quoted_spanish_header_with_or_without_the_accent(header):
 )
 def test_strip_quoted_keeps_text_that_only_resembles_a_wrapped_header(body):
     assert strip_quoted(body) == body
+
+
+def test_a_slow_tool_does_not_block_the_event_loop(monkeypatch):
+    """run_tool is sync (sqlite, embeddings): it must run off the event loop."""
+
+    def slow_tool(name, tool_input, email):
+        time.sleep(0.3)
+        return "policy text"
+
+    monkeypatch.setattr(drafter, "run_tool", slow_tool)
+    monkeypatch.setattr(
+        drafter, "client", ScriptedClaude(asks_for_a_tool(), final_answer())
+    )
+
+    async def scenario():
+        ticks = 0
+
+        async def ticker():
+            nonlocal ticks
+            while True:
+                await asyncio.sleep(0.01)
+                ticks += 1
+
+        task = asyncio.create_task(ticker())
+        draft = await drafter.draft_reply(MAIL, "store")
+        task.cancel()
+        return draft, ticks
+
+    draft, ticks = asyncio.run(scenario())
+    assert draft.draft == "D"
+    # Blocked loop: ~0 ticks during the 0.3 s tool. Free loop: about 30.
+    assert ticks >= 10
