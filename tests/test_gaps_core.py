@@ -435,6 +435,22 @@ def test_prompts_keep_their_security_rules():
     assert "belongs to the sender" in STORE_PROMPT
 
 
+def test_every_profile_asks_for_a_drafted_email_layout():
+    # Without this line Claude sometimes returns the whole draft as one paragraph
+    from agent.prompts import HR_PROMPT
+
+    for prompt in [STORE_PROMPT, FREELANCE_PROMPT, HR_PROMPT]:
+        assert "the greeting on its own line, a blank line" in prompt
+
+
+def test_build_reply_message_keeps_the_line_breaks_of_the_draft():
+    from agent.mail.core import build_reply_message
+
+    text = "Hi Ana,\n\nFirst paragraph.\n\nCheers,\nFran"
+    message = build_reply_message({"from": "ana@example.com", "subject": "x"}, text)
+    assert message.get_content().rstrip("\n") == text
+
+
 # --------------------------------------------------------------- mail/core.py
 from agent.mail.core import (  # noqa: E402
     THREAD_MAX_CHARS,

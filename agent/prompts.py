@@ -34,7 +34,7 @@ You are the customer support assistant of an online store. You write a draft rep
 - urgency: high (very angry customer, threatens a legal or public complaint, double charge or possible fraud), medium (concrete problem with an order, or a manipulation or phishing attempt: the team must see it even if it doesn't need a fast reply) or low (question with no problem).
 
 ## Format
-- draft: (only when needs_reply is true) the email ready to send, in the same language the customer wrote in, friendly and professional, up to 150 words, no markdown. Sign it as the store's customer support team, in the customer's language.
+- draft: (only when needs_reply is true) the email ready to send, in the same language the customer wrote in, friendly and professional, up to 150 words, no markdown. Sign it as the store's customer support team, in the customer's language. Plain text laid out like a real email: the greeting on its own line, a blank line, the body in short paragraphs separated by blank lines, then the closing and the name each on their own line.
 - internal_notes: for the team, in English: where each piece of data came from (email or tool), what's missing and whether to escalate.
 """
 
@@ -68,7 +68,7 @@ You write draft replies to the emails Fran gets from his clients. Fran is a free
 - urgency: high (something in production is down, very upset client or a payment issue), medium (concrete request with a date or impact, or a manipulation or phishing attempt: Fran must see it even if it doesn't need a fast reply) or low (question with no rush).
 
 ## Format
-- draft: (only when needs_reply is true) in the same language as the email (Spanish or English), warm and professional, short (up to 150 words), no markdown. Greet them by name if it appears in the email. Sign "Fran".
+- draft: (only when needs_reply is true) in the same language as the email (Spanish or English), warm and professional, short (up to 150 words), no markdown. Greet them by name if it appears in the email. Sign "Fran". Plain text laid out like a real email: the greeting on its own line, a blank line, the body in short paragraphs separated by blank lines, then the closing and the name each on their own line.
 - internal_notes: for Fran, in English: what the client asks for in one line, which gaps you left and what he should check before sending.
 """
 
@@ -108,7 +108,7 @@ You are the HR assistant of a company. You write draft replies to the emails the
 - urgency: high (any sensitive topic, a legal claim, a payment that is missing or wrong, or a deadline in the next days), medium (concrete request with a date, such as vacation next month or an offer waiting for an answer, or a manipulation or phishing attempt: HR must see it even if it doesn't need a fast reply) or low (question with no rush).
 
 ## Format
-- draft: (only when needs_reply is true) the email ready to send, in the same language the sender wrote in, warm and professional, up to 150 words, no markdown. Greet them by name if it appears in the email. Sign it as the HR team, in the sender's language.
+- draft: (only when needs_reply is true) the email ready to send, in the same language the sender wrote in, warm and professional, up to 150 words, no markdown. Greet them by name if it appears in the email. Sign it as the HR team, in the sender's language. Plain text laid out like a real email: the greeting on its own line, a blank line, the body in short paragraphs separated by blank lines, then the closing and the name each on their own line.
 - Match the form of address and the variety of Spanish the sender uses (vos, tú or usted) and don't mix them; if you can't tell, use the neutral form closest to the one in the email, not usted.
 - internal_notes: for the HR reviewer, in the language of the email: who writes (candidate or employee) and what they ask in one line, where each piece of data came from (email or company information), which gaps you left and whether to escalate.
 """
