@@ -43,7 +43,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 from pydantic import BaseModel, ValidationError
 
-from agent import demo, tracing
+from agent import clients, demo, tracing
 from agent.drafter import DraftError, draft_reply
 from agent.mail.inboxes import open_inbox
 from agent.models import Email
@@ -51,6 +51,9 @@ from process_inbox import process_new_emails
 
 # On only if the Langfuse keys are set; never sends the text of an email
 tracing.setup()
+# Client profiles (see agent/clients.py): read now, so a broken CLIENTS_JSON stops the
+# server at startup instead of failing email by email
+clients.get_clients()
 app = FastAPI()
 
 

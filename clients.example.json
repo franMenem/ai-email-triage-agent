@@ -1,0 +1,22 @@
+[
+  {
+    "name": "Acme Robotics",
+    "emails": ["maria.lopez@acme-robotics.example"],
+    "domains": ["acme-robotics.example"],
+    "language": "Spanish",
+    "contacts": ["María", "Pablo"],
+    "tone": "Warm and direct, on first-name terms. Professional but relaxed: short sentences, no corporate jargon.",
+    "notes": "Several people write from the company domain, not only the listed contacts: greet whoever signed the email by first name.",
+    "orbit_workspace": "Acme Robotics"
+  },
+  {
+    "name": "Jane Doe",
+    "emails": ["jane@doe-studio.example"],
+    "domains": [],
+    "language": "English",
+    "contacts": ["Jane"],
+    "tone": "Formal and concise. She likes short answers and a clear next step.",
+    "notes": "",
+    "orbit_workspace": null
+  }
+]

@@ -13,3 +13,17 @@ def no_langfuse_in_the_environment(monkeypatch):
         if name.startswith("LANGFUSE_"):
             monkeypatch.delenv(name)
     monkeypatch.delenv("TRACELOOP_TRACE_CONTENT", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def no_real_clients(monkeypatch, tmp_path):
+    """The tests never read the owner's real clients.json or CLIENTS_* variables,
+    and each test starts with the profiles unread."""
+    from agent import clients
+
+    monkeypatch.delenv("CLIENTS_JSON", raising=False)
+    monkeypatch.delenv("CLIENTS_FILE", raising=False)
+    monkeypatch.setattr(clients, "DEFAULT_PATH", tmp_path / "no-clients.json")
+    clients.get_clients.cache_clear()
+    yield
+    clients.get_clients.cache_clear()

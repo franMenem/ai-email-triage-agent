@@ -19,6 +19,7 @@ It cannot send email, delete email or change your settings: it doesn't request t
   - What is sent: the model name, token counts, timings, the intent, urgency and `needs_reply` that Claude assigned, the names of the tools that ran, and the profile used.
   - What is not sent: the text of the email, the sender, the subject, what the tools returned and the draft. The attributes that could carry them are deleted before anything leaves the server.
   - The only exception is the evals, which send full content because their emails are made up.
+- Optionally, the owner can describe known clients (name, tone, language, first names of contacts) in a local file or an environment variable (`clients.json` / `CLIENTS_JSON`, never in the repository). When an email comes from one of them, that description is sent to the Anthropic API together with the email, only in the `freelance` profile, and it is hidden from Langfuse traces like the rest of the prompt. A sender address can be forged, so it is used only to adapt tone and language, never to decide what data can be shared.
 - The app keeps no database of your emails and writes no copy of them to disk. The server logs record the sender and subject of the emails it processed, and error messages.
 - Your Google sign-in token is stored where you run the app (a local file, or an environment variable on your server). It is never committed to this repository.
 

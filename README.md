@@ -106,6 +106,20 @@ Each profile has its own system prompt and tools, and is chosen with `--profile`
 | `store` | Demo: customer support for an online store, answering from its database. | `find_order` (orders), `find_policy` (returns, shipping, payments…), `search_docs` (FAQ search) |
 | `hr` | Human resources: candidates (applications, hiring status) and employees (vacation, leave, payslips, benefits). Never promises hiring, pay or dates; sensitive topics (harassment, discrimination, health, dismissals, legal claims) get a short empathetic draft that sends the person to HR, plus an `ALERT:` note and high urgency. | — |
 
+## Client profiles (freelance)
+
+When the sender of an email is a client I have a profile for, the `freelance` draft is written for that client: their language, the tone I use with them and the first names of the people I know there. Nothing else changes: with no profiles, or an unknown sender, the prompt is exactly the same as before. `store` and `hr` never use them, and neither does the public demo.
+
+A profile (`agent/clients.py`) has `name`, `emails` (exact addresses), `domains` (mail domains), `language`, `contacts`, `tone`, `notes` and `orbit_workspace` (reserved for later: nothing reads it yet). See [`clients.example.json`](clients.example.json). Matching ignores case; an exact address beats a domain; a domain matches itself and its real subdomains (`mail.acme.com` matches `acme.com`, `notacme.com` doesn't); with nested domains the most specific wins. Free mail domains (`gmail.com`, `outlook.com`...) are rejected as `domains`, because they would match anyone: put the person's exact address in `emails`.
+
+The profiles describe real clients, so they are **not in the repo**:
+
+- **Locally:** copy `clients.example.json` to `clients.json` (ignored by git) and edit it, or point `CLIENTS_FILE` to another path.
+- **On the server (FastAPI Cloud):** put the whole JSON in the `CLIENTS_JSON` environment variable, the same way `GMAIL_TOKEN_JSON` carries the Gmail login. It wins over the file.
+- An invalid file or variable stops the server (and `process_inbox.py`) at startup with a message that names the problem. A profile with empty `emails` and `domains` is valid: it just matches nobody yet.
+
+**What it does not do.** The sender of an email can be forged, so recognizing a client is not authenticating them: the profile only changes tone, language and greeting, and the agent shares exactly the same data as with a stranger. It doesn't give the model any fact about the work: dates, prices and status still come from the email, and the `[fill in: ...]` gaps still apply. With Langfuse on, the profile travels in the prompt, which is already hidden from traces on real mailboxes (see Observability). Not done yet: loading the client's task history from Orbit.
+
 ## Try it: web demo
 
 `GET /demo` is a web page where anyone with an access code can try the agent without connecting a mailbox. You choose a business type (store, freelance or HR), paste an email and paste some business information (policies, prices, FAQ), and the agent drafts the reply, says whether the email needs one, and classifies it. The page is in English and Spanish.
@@ -350,6 +364,7 @@ uv run pytest
 | `tests/test_demo.py` | Web demo: off without the variable, wrong code (401) and limit (429) never reach Claude, count per code and per day, text limits (422), the pasted text arrives fenced and without tools, the `hr` profile |
 | `tests/test_evals_helpfulness.py` | The `tool_args` check, the helpfulness judge (Claude mocked) and their scores in the results and in Langfuse |
 | `tests/test_langfuse_experiments.py` | Dataset sync (case to item, same ids, no duplicates, archived cases), the host guard, nothing touches Langfuse without keys, prompt variants only inside the evals, run name and metadata |
+| `tests/test_clients.py` | Client profiles: matching (exact address, domain, subdomain, look-alikes that must not match, priority), validation (free mail domains, malformed values), loading from file or `CLIENTS_JSON`, and the drafter with Claude mocked: the block reaches only `freelance` and only for that client |
 | `tests/test_prompts.py` | Prompts keep the `<email>` block, `ALERT:` and the tool names |
 | `tests/test_webhook.py` | Webhooks, `/process` and renewal: a wrong token never reaches the mailbox, Outlook validation handshake and clientState, token hidden in logs |
 | `tests/test_imap.py` | `ImapInbox` against a fake IMAP server: the whole cycle (pending, draft, not pending, the client writes again), folders by flag, all-mail mode |

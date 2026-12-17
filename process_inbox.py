@@ -19,7 +19,7 @@ from typing import Protocol
 
 import anthropic
 
-from agent import tracing
+from agent import clients, tracing
 from agent.drafter import draft_reply
 from agent.mail.inboxes import open_inbox
 from agent.models import Email
@@ -90,6 +90,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     # On only if the Langfuse keys are set; never sends the text of an email
     tracing.setup()
+    # Client profiles: a broken configuration stops here, not on every email
+    clients.get_clients()
     try:
         if args.every:
             asyncio.run(watch(args.profile, args.every))

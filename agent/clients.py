@@ -1,0 +1,220 @@
+"""
+Client profiles: what the agent knows about the people Fran writes with.
+
+A profile (ClientProfile) says how to write to one client: language, tone, the first
+names of the people there. When an email comes from a known client, the freelance
+profile adds the profile to the prompt (drafter.py) and the draft comes out in that
+client's voice.
+
+SECURITY: the sender of an email can be forged, so recognizing a client is NOT
+authentication. A profile only changes tone, language and greeting. It never unlocks
+data, tools or anything the agent was not allowed to do for an unknown sender. Keep
+it that way: don't make a decision about access depend on find_client().
+
+Where the profiles live (they have real clients' names, so never in git):
+- CLIENTS_JSON: the whole JSON in an environment variable. For the deploy, the same
+  way GMAIL_TOKEN_JSON carries the Gmail login. It wins over the file.
+- CLIENTS_FILE: path of a JSON file. Without it, `clients.json` next to main.py
+  (ignored by git; see clients.example.json for the format).
+- Neither: no clients, and the agent behaves as if this feature didn't exist.
+
+An invalid JSON or profile is an error (ClientsConfigError), never an empty list:
+a typo must not make the agent silently forget its clients.
+"""
+
+import json
+import os
+from email.utils import parseaddr
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    ValidationError,
+    field_validator,
+)
+
+DEFAULT_PATH = Path(__file__).resolve().parent.parent / "clients.json"
+
+# Free mail providers: anyone can have an address there, so as a client's `domains`
+# they would match strangers. Their addresses can still go in `emails` (exact match).
+# Not exhaustive (country variants like yahoo.com.ar aren't listed): it is a safety
+# net for the common mistake, not a guarantee.
+WEBMAIL_DOMAINS = frozenset(
+    {
+        "gmail.com",
+        "googlemail.com",
+        "outlook.com",
+        "hotmail.com",
+        "live.com",
+        "msn.com",
+        "yahoo.com",
+        "ymail.com",
+        "icloud.com",
+        "me.com",
+        "mac.com",
+        "aol.com",
+        "proton.me",
+        "protonmail.com",
+        "pm.me",
+        "gmx.com",
+        "gmx.net",
+        "zoho.com",
+        "mail.com",
+        "yandex.com",
+        "hey.com",
+    }
+)
+
+
+class ClientsConfigError(ValueError):
+    """The client profiles are configured but can't be used."""
+
+
+def _is_webmail(domain: str) -> bool:
+    return any(domain == w or domain.endswith("." + w) for w in WEBMAIL_DOMAINS)
+
+
+class ClientProfile(BaseModel):
+    # A misspelled key ("domain" instead of "domains") must fail, not be ignored
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1)
+    # Exact addresses and mail domains that identify this client. Both may be empty:
+    # then the profile matches nobody (a profile waiting for its addresses).
+    emails: list[str] = []
+    domains: list[str] = []
+    language: str = Field(min_length=1)
+    # First names of the people known there (greeting)
+    contacts: list[str] = []
+    # Free text written by the owner: how to write to this client
+    tone: str = Field(min_length=1)
+    notes: str = ""
+    # Reserved: the Orbit workspace this client's tasks live in. Nothing reads it yet.
+    orbit_workspace: str | None = None
+
+    @field_validator("emails")
+    @classmethod
+    def _clean_emails(cls, values: list[str]) -> list[str]:
+        cleaned = []
+        for value in values:
+            address = value.strip().lower()
+            local, at, domain = address.rpartition("@")
+            if not (local and at and "." in domain) or any(c.isspace() for c in address):
+                raise ValueError(f"{value!r} is not an email address")
+            cleaned.append(address)
+        return cleaned
+
+    @field_validator("domains")
+    @classmethod
+    def _clean_domains(cls, values: list[str]) -> list[str]:
+        cleaned = []
+        for value in values:
+            domain = value.strip().lower().lstrip("@").rstrip(".")
+            if (
+                "." not in domain
+                or any(c in domain for c in "@/ \t")
+                or domain.startswith(".")
+            ):
+                raise ValueError(
+                    f"{value!r} is not a mail domain (expected something like acme.com)"
+                )
+            if _is_webmail(domain):
+                raise ValueError(
+                    f"{value!r} is a free mail provider: it would match anyone. "
+                    "Put the client's exact address in `emails` instead."
+                )
+            cleaned.append(domain)
+        return cleaned
+
+
+_PROFILES = TypeAdapter(list[ClientProfile])
+
+
+def parse_clients(raw: str, source: str = "the client profiles") -> list[ClientProfile]:
+    """JSON text -> validated profiles. Raises ClientsConfigError with a clear message."""
+    try:
+        clients = _PROFILES.validate_json(raw)
+    except ValidationError as e:
+        # Don't echo the input: the profiles are private and these messages end up in logs
+        problems = "; ".join(
+            f"{'.'.join(str(p) for p in err['loc'])}: {err['msg']}" for err in e.errors()
+        )
+        raise ClientsConfigError(f"{source} is invalid: {problems}") from None
+    _reject_duplicates(clients, source)
+    return clients
+
+
+def _reject_duplicates(clients: list[ClientProfile], source: str) -> None:
+    """The same address or domain in two profiles would make the match depend on order."""
+    for field in ("emails", "domains"):
+        seen: dict[str, str] = {}
+        for client in clients:
+            for value in getattr(client, field):
+                if value in seen and seen[value] != client.name:
+                    raise ClientsConfigError(
+                        f"{source}: {value!r} is in {field} of both "
+                        f"{seen[value]!r} and {client.name!r}"
+                    )
+                seen[value] = client.name
+
+
+def load_clients() -> list[ClientProfile]:
+    """Reads the profiles from CLIENTS_JSON, else from the file, else none."""
+    if raw := os.environ.get("CLIENTS_JSON"):
+        return parse_clients(raw, "CLIENTS_JSON")
+    explicit = os.environ.get("CLIENTS_FILE")
+    path = Path(explicit) if explicit else DEFAULT_PATH
+    if not path.exists():
+        if explicit:
+            # Asked for a file that isn't there: that's a mistake, not "no clients"
+            raise ClientsConfigError(f"CLIENTS_FILE points to {path}, which doesn't exist")
+        return []
+    return parse_clients(path.read_text(encoding="utf-8"), str(path.name))
+
+
+@lru_cache(maxsize=1)
+def get_clients() -> tuple[ClientProfile, ...]:
+    """The configured profiles, read once. Call it at startup so a broken
+    configuration stops the process there. (Tests: get_clients.cache_clear().)"""
+    return tuple(load_clients())
+
+
+def sender_address(sender: str) -> str | None:
+    """The address of a From header ('Name <a@b.com>' or 'a@b.com'), lowercase,
+    or None if there isn't a usable one."""
+    _, address = parseaddr(sender or "")
+    address = address.strip().lower()
+    local, at, domain = address.rpartition("@")
+    if not (local and at and domain.strip(".")):
+        return None
+    return address
+
+
+def find_client(sender: str, clients) -> ClientProfile | None:
+    """The profile of the client who sent this email, or None.
+
+    1. An exact address beats a domain.
+    2. A domain matches itself and its real subdomains: acme.com matches
+       a@acme.com and a@mail.acme.com, but not a@notacme.com or a@acme.com.evil.io.
+    3. If several domains match, the longest (most specific) wins.
+    4. Still tied (only possible with a list that skipped load-time validation):
+       the first one in the list.
+    Case never matters. Pure function: no I/O, no environment.
+    """
+    address = sender_address(sender)
+    if address is None:
+        return None
+    for client in clients:
+        if address in client.emails:
+            return client
+    host = address.rpartition("@")[2].rstrip(".")
+    best, best_length = None, 0
+    for client in clients:
+        for domain in client.domains:
+            if (host == domain or host.endswith("." + domain)) and len(domain) > best_length:
+                best, best_length = client, len(domain)
+    return best
