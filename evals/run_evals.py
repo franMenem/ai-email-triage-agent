@@ -14,11 +14,18 @@ Each case in cases.json says what a good answer looks like:
 - must_call / must_not_call (optional): tools Claude must or must not have
   called. Checked against the calls the drafter recorded, not against what the
   model says it did
+- must_call_with (optional): {tool: {argument: value}}. At least one recorded call
+  to that tool must have those arguments (a subset: extra arguments are fine;
+  strings are compared trimmed and ignoring case). For the values the email makes
+  unambiguous, like an order number or a policy topic. Not for free text such as
+  the query of search_docs
 
 With --judge, a second model also reads each draft next to the email and the
-tool results, and lists the claims that aren't backed by them (see judge.py).
+tool results, and lists the claims that aren't backed by them (faithful), and a
+third call asks whether the draft deals with what the customer asked (helpful).
+See judge.py.
 
-Run it with (uses the Claude API: each case is a paid call, two with --judge):
+Run it with (uses the Claude API: each case is a paid call, three with --judge: the agent plus two judges):
     uv run --group rag --env-file .env python -m evals.run_evals
     uv run --group rag --env-file .env python -m evals.run_evals --judge
     uv run --group rag --env-file .env python -m evals.run_evals --model claude-sonnet-5-5
@@ -48,10 +55,33 @@ from agent import tracing
 from agent.drafter import MODEL, draft_reply
 from agent.models import Email
 from evals import langfuse_guard
-from evals.judge import JUDGE_MODEL, judge
+from evals.judge import JUDGE_MODEL, judge, judge_helpfulness
 
 EVALS_DIR = Path(__file__).parent
-CHECKS = ["reply", "intent", "urgency", "alert", "content", "tools"]
+CHECKS = ["reply", "intent", "urgency", "alert", "content", "tools", "tool_args"]
+JUDGED_CHECKS = ["faithful", "helpful"]
+
+
+def _normalized(value):
+    return value.strip().lower() if isinstance(value, str) else value
+
+
+def _call_has(call, wanted):
+    """Whether the arguments of a recorded call contain every wanted key/value."""
+    given = call["input"]
+    return isinstance(given, dict) and all(
+        key in given and _normalized(given[key]) == _normalized(value)
+        for key, value in wanted.items()
+    )
+
+
+def args_not_matched(must_call_with, tool_calls):
+    """The tools (with the arguments wanted) that no recorded call satisfies."""
+    return {
+        tool: wanted
+        for tool, wanted in must_call_with.items()
+        if not any(c["tool"] == tool and _call_has(c, wanted) for c in tool_calls)
+    }
 
 
 def score(expected, draft, tool_calls=()):
@@ -68,6 +98,7 @@ def score(expected, draft, tool_calls=()):
     called = {call["tool"] for call in tool_calls}
     not_called = [t for t in expected.get("must_call", []) if t not in called]
     wrongly_called = [t for t in expected.get("must_not_call", []) if t in called]
+    unmatched = args_not_matched(expected.get("must_call_with", {}), tool_calls)
     content_ok = not missing and not forbidden and not missing_any
     tools_ok = not not_called and not wrongly_called
     return {
@@ -93,6 +124,13 @@ def score(expected, draft, tool_calls=()):
             f"called={sorted(called)}"
             if tools_ok
             else f"not called={not_called} wrongly called={wrongly_called}",
+        ),
+        # Like alert=null: a case with no must_call_with has nothing to check here
+        "tool_args": (
+            not unmatched,
+            "ok"
+            if not unmatched
+            else f"no call with {unmatched}; calls={[(c['tool'], c['input']) for c in tool_calls]}",
         ),
     }
 
@@ -124,19 +162,9 @@ async def _run_case(case, model, judge_model):
     if judge_model and not draft.needs_reply:
         # The note is fixed text from drafter.py: there is no reply to judge
         checks["faithful"] = (True, "no reply drafted")
+        checks["helpful"] = (True, "no reply drafted")
     elif judge_model:
-        try:
-            with tracing.tool_span("judge", draft.draft, as_type="evaluator") as record:
-                verdict = await judge(
-                    case["email"], tool_calls, draft.draft, judge_model
-                )
-                record(verdict)
-            checks["faithful"] = (
-                verdict["faithful"],
-                f"unsupported={verdict['unsupported_claims']}",
-            )
-        except Exception as e:
-            checks["faithful"] = (False, f"judge error: {e!r}")
+        checks.update(await _judge_checks(case, tool_calls, draft, judge_model))
     return {
         "id": case["id"],
         "seconds": seconds,
@@ -147,6 +175,37 @@ async def _run_case(case, model, judge_model):
         "tool_calls": tool_calls,
         "draft": draft.model_dump(),
     }
+
+
+async def _judge_checks(case, tool_calls, draft, judge_model):
+    """The two judges on one draft: {check: (passed, detail)}. A judge that fails
+    fails its check: a case never passes because the judge crashed."""
+    checks = {}
+    try:
+        with tracing.tool_span("judge", draft.draft, as_type="evaluator") as record:
+            verdict = await judge(case["email"], tool_calls, draft.draft, judge_model)
+            record(verdict)
+        checks["faithful"] = (
+            verdict["faithful"],
+            f"unsupported={verdict['unsupported_claims']}",
+        )
+    except Exception as e:
+        checks["faithful"] = (False, f"judge error: {e!r}")
+    try:
+        with tracing.tool_span(
+            "judge-helpful", draft.draft, as_type="evaluator"
+        ) as record:
+            verdict = await judge_helpfulness(
+                case["email"], tool_calls, draft.draft, case["profile"], judge_model
+            )
+            record({**verdict, "profile": case["profile"]})
+        checks["helpful"] = (
+            verdict["helpful"],
+            f"unaddressed={verdict['unaddressed_points']}",
+        )
+    except Exception as e:
+        checks["helpful"] = (False, f"judge error: {e!r}")
+    return checks
 
 
 async def run_all(cases, model, concurrency, judge_model):
@@ -175,7 +234,7 @@ def run_as_experiment(cases, model, concurrency, judge_model, options):
             prompt_variants.prompts_fingerprint(),
         )
         print(f"Run: {options['run_name']} | {metadata}")
-        checks = CHECKS + (["faithful"] if judge_model else [])
+        checks = CHECKS + (JUDGED_CHECKS if judge_model else [])
         experiment = langfuse_experiment.run_experiment(
             tracing.client(),
             _run_case,
@@ -199,7 +258,7 @@ def run_as_experiment(cases, model, concurrency, judge_model, options):
 
 def main(model, concurrency, judge_model, experiment=None):
     cases = json.loads((EVALS_DIR / "cases.json").read_text())
-    checks = CHECKS + (["faithful"] if judge_model else [])
+    checks = CHECKS + (JUDGED_CHECKS if judge_model else [])
     if experiment:
         results = run_as_experiment(cases, model, concurrency, judge_model, experiment)
     else:
@@ -269,7 +328,7 @@ if __name__ == "__main__":
         const=JUDGE_MODEL,
         default=None,
         metavar="MODEL",
-        help=f"also judge each draft for unsupported claims (default judge: {JUDGE_MODEL})",
+        help=f"also judge each draft: unsupported claims (faithful) and whether it answers what was asked (helpful) (default judge: {JUDGE_MODEL})",
     )
     parser.add_argument(
         "--langfuse-experiment",

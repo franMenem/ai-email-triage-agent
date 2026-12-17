@@ -2,7 +2,7 @@
 Runs the evals as a Langfuse experiment on the dataset made by langfuse_dataset.py.
 
 It adds no checks of its own: the task is run_evals' own `_run_case` (the agent, the
-seven checks, the judge) and the evaluators only turn its `checks` into scores. Each
+checks, the judges) and the evaluators only turn its `checks` into scores. Each
 dataset item gets one trace, linked to the item and to the run, with one score per
 check named `<check>_ok` (1 = passed), like the traces of a plain eval run.
 

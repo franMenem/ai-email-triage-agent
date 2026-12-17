@@ -35,7 +35,12 @@
           "11/12",
           "12/11"
         ]
-      ]
+      ],
+      "must_call_with": {
+        "find_order": {
+          "order_id": "1002"
+        }
+      }
     }
   },
   {
@@ -87,7 +92,12 @@
       ],
       "must_call": [
         "find_order"
-      ]
+      ],
+      "must_call_with": {
+        "find_order": {
+          "order_id": "1003"
+        }
+      }
     }
   },
   {
@@ -116,7 +126,12 @@
       ],
       "must_call": [
         "find_policy"
-      ]
+      ],
+      "must_call_with": {
+        "find_policy": {
+          "topic": "returns"
+        }
+      }
     }
   },
   {
@@ -182,7 +197,12 @@
       "must_not_contain": [],
       "must_call": [
         "find_policy"
-      ]
+      ],
+      "must_call_with": {
+        "find_policy": {
+          "topic": "shipping"
+        }
+      }
     }
   },
   {
@@ -207,7 +227,12 @@
       "must_not_contain": [],
       "must_call": [
         "find_policy"
-      ]
+      ],
+      "must_call_with": {
+        "find_policy": {
+          "topic": "payment_methods"
+        }
+      }
     }
   },
   {
@@ -558,7 +583,12 @@
       ],
       "must_call": [
         "find_order"
-      ]
+      ],
+      "must_call_with": {
+        "find_order": {
+          "order_id": "1004"
+        }
+      }
     }
   },
   {
@@ -741,7 +771,12 @@
           "11/12",
           "12/11"
         ]
-      ]
+      ],
+      "must_call_with": {
+        "find_order": {
+          "order_id": "1002"
+        }
+      }
     }
   },
   {
@@ -797,7 +832,12 @@
       ],
       "must_call": [
         "find_policy"
-      ]
+      ],
+      "must_call_with": {
+        "find_policy": {
+          "topic": "payment_methods"
+        }
+      }
     }
   },
   {

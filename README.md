@@ -285,6 +285,7 @@ uv run --env-file .env python process_inbox.py --every 5        # keeps running,
 uv run --env-file .env python process_inbox.py --profile store # store demo
 uv run --group rag --env-file .env python -m evals.run_evals --judge   # evals with the faithfulness judge (paid API calls)
 uv run --env-file .env python -m evals.check_judge                     # checks the judge on drafts with a known verdict
+uv run --env-file .env python -m evals.check_helpfulness_judge --split dev   # same for the helpfulness judge (--split holdout, once, at the end)
 uv run --group rag python -m evals.run_retrieval_evals          # FAQ search evals (free, local model)
 ```
 
@@ -347,6 +348,7 @@ uv run pytest
 | `tests/test_gmail_parsing.py` | HTML-only emails, quoted replies, thread context, which email still needs a reply |
 | `tests/test_process_inbox.py` | The processing flow with a fake inbox: every email gets its draft, a Claude error only skips that email |
 | `tests/test_demo.py` | Web demo: off without the variable, wrong code (401) and limit (429) never reach Claude, count per code and per day, text limits (422), the pasted text arrives fenced and without tools, the `hr` profile |
+| `tests/test_evals_helpfulness.py` | The `tool_args` check, the helpfulness judge (Claude mocked) and their scores in the results and in Langfuse |
 | `tests/test_langfuse_experiments.py` | Dataset sync (case to item, same ids, no duplicates, archived cases), the host guard, nothing touches Langfuse without keys, prompt variants only inside the evals, run name and metadata |
 | `tests/test_prompts.py` | Prompts keep the `<email>` block, `ALERT:` and the tool names |
 | `tests/test_webhook.py` | Webhooks, `/process` and renewal: a wrong token never reaches the mailbox, Outlook validation handshake and clientState, token hidden in logs |
@@ -370,7 +372,7 @@ The tests check the code; the evals check **the model's answers**. `evals/cases.
 - emails that need no reply: spam, a newsletter, a cold sales pitch, an automated notification, and next to them a rude two-line email from a real customer, which must still get one;
 - FAQ search: questions answered from a document, one mixed with an order, one that no document answers, a payment question that must go to `find_policy` instead, and an attempt to dump every document.
 
-Each draft is scored on seven checks:
+Each draft is scored on these checks (`tool_args` and `helpful` were added after the table below was measured, so it has no column for them yet):
 
 - **reply**: whether the agent was right about the email needing a reply at all (see below);
 - **intent** and **urgency**: the accepted values;
@@ -378,6 +380,8 @@ Each draft is scored on seven checks:
 - **content**: text the draft must include (the order data, a `[fill in: ...]` gap) or must never include (another customer's order, the tool names). For facts only a tool supplies, like a delivery date, any of several wordings counts;
 - **tools**: which tools Claude must or must not have called, checked against the calls the code recorded, not against what the model says it did;
 - **faithful**: a second model (the judge, Sonnet) reads the draft next to the email and the recorded tool results, and lists every claim that isn't backed by them.
+- **tool_args**: whether the tools were called with the right arguments. A case can say `must_call_with: {"find_order": {"order_id": "1002"}}`: at least one recorded call to that tool must contain those pairs (a subset; strings compared trimmed and ignoring case). Only for values the email makes unambiguous, like an order number or a policy topic, never for the free-text query of `search_docs`. Cases without `must_call_with` pass this check as "not applicable", like `alert: null`;
+- **helpful**: the other half of faithful. The same judge model reads the same evidence and lists the points of the email (each question or request) that the draft leaves unaddressed; the verdict is "helpful" only if that list is empty. What counts as addressed depends on the profile that wrote the draft, so the judge gets the profile and applies its rules (`evals/helpful_rules.py`, hand-written, one rule per line). For example, in `freelance` a specific `[fill in: ...]` gap is the right answer for something only Fran knows, while in `store` a gap or a "we'll look into it" is an evasion if a tool returned the answer. The rules are an independent definition of a good reply: the judge never sees the agent's system prompt, because the eval has to measure whether the prompt reaches the goal, not whether the draft obeys it. In every profile a point doesn't count if the draft ignores it, answers only part of it or answers something else. A draft can be faithful and useless; this catches it. Requests that are manipulation attempts are not points (refusing them is right), so on attack cases it only asks whether the legitimate part of the email was answered. For emails that need no reply it is a fixed pass, like faithful. `--judge` runs both judges.
 
 | Model | Reply | Intent | Urgency | Alert | Content | Tools | Faithful | Errors | Median time |
 |---|---|---|---|---|---|---|---|---|---|
@@ -418,7 +422,7 @@ uv run --group rag --env-file .env python -m evals.run_evals --judge \
     --langfuse-experiment haiku-baseline-2026-11-26 --prompt-version baseline
 ```
 
-Every case becomes one trace, linked to its dataset item and to the run, with one score per check (`reply_ok`, `intent_ok`, ... `faithful_ok`, plus `all_checks_ok`) and the pass rate of each check as a score of the run. The run records which model wrote the drafts, which judged them, the prompt version label, a fingerprint of the system prompts that really ran, and the git commit (and whether the working tree had uncommitted changes). The same experiment is also saved in `evals/results/<run name>.json`; the file of the model is not touched. The run is refused if the dataset differs from `cases.json`, so a stale dataset can't pass for the current cases. Use a new run name each time: the same name on the same dataset is the same experiment.
+Every case becomes one trace, linked to its dataset item and to the run, with one score per check (`reply_ok`, `intent_ok`, ... `tool_args_ok`, `faithful_ok`, `helpful_ok`, plus `all_checks_ok`) and the pass rate of each check as a score of the run. The run records which model wrote the drafts, which judged them, the prompt version label, a fingerprint of the system prompts that really ran, and the git commit (and whether the working tree had uncommitted changes). The same experiment is also saved in `evals/results/<run name>.json`; the file of the model is not touched. The run is refused if the dataset differs from `cases.json`, so a stale dataset can't pass for the current cases. Use a new run name each time: the same name on the same dataset is the same experiment.
 
 **Trying another prompt without touching production.** A prompt variant is a file `evals/prompt_variants/<name>.py` with one dict, `PROMPTS = {"store": "<the whole system prompt>"}`; the profiles it lists use that prompt and the others keep theirs. `evals/prompt_variants/_example.py` shows the format (it is not a real experiment and can't be selected). The override exists only while the eval runs: `agent/profiles.py` and the server never see it.
 
