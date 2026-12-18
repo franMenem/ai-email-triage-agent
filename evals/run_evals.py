@@ -52,6 +52,7 @@ import time
 from pathlib import Path
 
 from agent import tracing
+from agent.clients import ClientProfile
 from agent.drafter import MODEL, draft_reply
 from agent.models import Email
 from evals import langfuse_guard
@@ -154,7 +155,12 @@ async def _run_case(case, model, judge_model):
     tool_calls = []
     start = time.perf_counter()
     try:
-        draft = await draft_reply(email, case["profile"], model, trace=tool_calls)
+        # Client profiles come only from the case, never from get_clients(): an eval
+        # must not read (or match) the real clients' profiles. No "clients" = no clients.
+        clients = [ClientProfile.model_validate(c) for c in case.get("clients", [])]
+        draft = await draft_reply(
+            email, case["profile"], model, trace=tool_calls, clients=clients
+        )
     except Exception as e:
         return {"id": case["id"], "error": repr(e), "tool_calls": tool_calls}
     seconds = round(time.perf_counter() - start, 1)

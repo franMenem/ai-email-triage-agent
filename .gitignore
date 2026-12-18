@@ -19,3 +19,4 @@ ms_token.json
 # Real client profiles (names, domains, tone notes): private, never commit.
 # clients.example.json is the committed example with made-up clients.
 clients.json
+.neon
