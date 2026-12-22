@@ -24,6 +24,7 @@ a typo must not make the agent silently forget its clients.
 
 import json
 import os
+import unicodedata
 from email.utils import parseaddr
 from functools import lru_cache
 from pathlib import Path
@@ -93,18 +94,32 @@ class ClientProfile(BaseModel):
     # Free text written by the owner: how to write to this client
     tone: str = Field(min_length=1)
     notes: str = ""
-    # Reserved: the Orbit workspace this client's tasks live in. Nothing reads it yet.
+    # The exact name of this client's workspace in Orbit (their task history lives
+    # there), or None if this profile doesn't use the history. Stripped and in
+    # Unicode NFC: it is the canonical key the sync writes to Neon and the history
+    # tool queries by. Never empty.
     orbit_workspace: str | None = None
+
+    @field_validator("orbit_workspace")
+    @classmethod
+    def _clean_orbit_workspace(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = unicodedata.normalize("NFC", value.strip())
+        if not cleaned:
+            raise ValueError("orbit_workspace can't be empty (use null for no history)")
+        return cleaned
 
     @field_validator("emails")
     @classmethod
     def _clean_emails(cls, values: list[str]) -> list[str]:
         cleaned = []
-        for value in values:
+        for position, value in enumerate(values, start=1):
             address = value.strip().lower()
             local, at, domain = address.rpartition("@")
             if not (local and at and "." in domain) or any(c.isspace() for c in address):
-                raise ValueError(f"{value!r} is not an email address")
+                # Never echo the value: it is private and these messages end up in logs
+                raise ValueError(f"entry #{position} is not an email address")
             cleaned.append(address)
         return cleaned
 
@@ -112,7 +127,7 @@ class ClientProfile(BaseModel):
     @classmethod
     def _clean_domains(cls, values: list[str]) -> list[str]:
         cleaned = []
-        for value in values:
+        for position, value in enumerate(values, start=1):
             domain = value.strip().lower().lstrip("@").rstrip(".")
             if (
                 "." not in domain
@@ -120,11 +135,11 @@ class ClientProfile(BaseModel):
                 or domain.startswith(".")
             ):
                 raise ValueError(
-                    f"{value!r} is not a mail domain (expected something like acme.com)"
+                    f"entry #{position} is not a mail domain (expected something like acme.com)"
                 )
             if _is_webmail(domain):
                 raise ValueError(
-                    f"{value!r} is a free mail provider: it would match anyone. "
+                    f"entry #{position} is a free mail provider: it would match anyone. "
                     "Put the client's exact address in `emails` instead."
                 )
             cleaned.append(domain)
@@ -149,17 +164,22 @@ def parse_clients(raw: str, source: str = "the client profiles") -> list[ClientP
 
 
 def _reject_duplicates(clients: list[ClientProfile], source: str) -> None:
-    """The same address or domain in two profiles would make the match depend on order."""
-    for field in ("emails", "domains"):
-        seen: dict[str, str] = {}
-        for client in clients:
-            for value in getattr(client, field):
-                if value in seen and seen[value] != client.name:
+    """The same address, domain or Orbit workspace in two profiles would make the
+    match depend on order. Compared by the position of the profile, not by its name
+    (two profiles may share a name; one profile may repeat its own value). The
+    messages name the position and the field, never the value: it's private."""
+    for field in ("emails", "domains", "orbit_workspace"):
+        seen: dict[str, int] = {}
+        for position, client in enumerate(clients, start=1):
+            value = getattr(client, field)
+            values = [] if value is None else [value] if isinstance(value, str) else value
+            for item in values:
+                if item in seen and seen[item] != position:
                     raise ClientsConfigError(
-                        f"{source}: {value!r} is in {field} of both "
-                        f"{seen[value]!r} and {client.name!r}"
+                        f"{source}: profiles #{seen[item]} and #{position} "
+                        f"have the same value in {field}"
                     )
-                seen[value] = client.name
+                seen[item] = position
 
 
 def load_clients() -> list[ClientProfile]:

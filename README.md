@@ -110,7 +110,7 @@ Each profile has its own system prompt and tools, and is chosen with `--profile`
 
 When the sender of an email is a client I have a profile for, the `freelance` draft is written for that client: their language, the tone I use with them and the first names of the people I know there. Nothing else changes: with no profiles, or an unknown sender, the prompt is exactly the same as before. `store` and `hr` never use them, and neither does the public demo.
 
-A profile (`agent/clients.py`) has `name`, `emails` (exact addresses), `domains` (mail domains), `language`, `contacts`, `tone`, `notes` and `orbit_workspace` (reserved for later: nothing reads it yet). See [`clients.example.json`](clients.example.json). Matching ignores case; an exact address beats a domain; a domain matches itself and its real subdomains (`mail.acme.com` matches `acme.com`, `notacme.com` doesn't); with nested domains the most specific wins. Free mail domains (`gmail.com`, `outlook.com`...) are rejected as `domains`, because they would match anyone: put the person's exact address in `emails`.
+A profile (`agent/clients.py`) has `name`, `emails` (exact addresses), `domains` (mail domains), `language`, `contacts`, `tone`, `notes` and `orbit_workspace` (the exact name of the client's workspace in my task app, or `null`: the [history sync](#client-history-sync) copies only those; no two profiles can share one). See [`clients.example.json`](clients.example.json). Matching ignores case; an exact address beats a domain; a domain matches itself and its real subdomains (`mail.acme.com` matches `acme.com`, `notacme.com` doesn't); with nested domains the most specific wins. Free mail domains (`gmail.com`, `outlook.com`...) are rejected as `domains`, because they would match anyone: put the person's exact address in `emails`.
 
 The profiles describe real clients, so they are **not in the repo**:
 
@@ -118,7 +118,7 @@ The profiles describe real clients, so they are **not in the repo**:
 - **On the server (FastAPI Cloud):** put the whole JSON in the `CLIENTS_JSON` environment variable, the same way `GMAIL_TOKEN_JSON` carries the Gmail login. It wins over the file.
 - An invalid file or variable stops the server (and `process_inbox.py`) at startup with a message that names the problem. A profile with empty `emails` and `domains` is valid: it just matches nobody yet.
 
-**What it does not do.** The sender of an email can be forged, so recognizing a client is not authenticating them: the profile only changes tone, language and greeting, and the agent shares exactly the same data as with a stranger. It doesn't give the model any fact about the work: dates, prices and status still come from the email, and the `[fill in: ...]` gaps still apply. With Langfuse on, the profile travels in the prompt, which is already hidden from traces on real mailboxes (see Observability). Not done yet: loading the client's task history from Orbit.
+**What it does not do.** The sender of an email can be forged, so recognizing a client is not authenticating them: the profile only changes tone, language and greeting, and the agent shares exactly the same data as with a stranger. It doesn't give the model any fact about the work: dates, prices and status still come from the email, and the `[fill in: ...]` gaps still apply. With Langfuse on, the profile travels in the prompt, which is already hidden from traces on real mailboxes (see Observability). Not done yet: the agent reading the client's task history when it drafts (the copy below is its source).
 
 ## Try it: web demo
 
@@ -361,6 +361,7 @@ uv run pytest
 | `tests/test_tools.py` | Database tools: someone else's order, SQL injection, unknown tool |
 | `tests/test_gmail_parsing.py` | HTML-only emails, quoted replies, thread context, which email still needs a reply |
 | `tests/test_process_inbox.py` | The processing flow with a fake inbox: every email gets its draft, a Claude error only skips that email |
+| `tests/test_sync_orbit.py` | History sync with invented data and a fake database: only tasks with a `[client]` note are copied, sensitive text, blocked workspaces, the reviewed hash, hosts that are not Neon, the URL never printed |
 | `tests/test_demo.py` | Web demo: off without the variable, wrong code (401) and limit (429) never reach Claude, count per code and per day, text limits (422), the pasted text arrives fenced and without tools, the `hr` profile |
 | `tests/test_evals_helpfulness.py` | The `tool_args` check, the helpfulness judge (Claude mocked) and their scores in the results and in Langfuse |
 | `tests/test_langfuse_experiments.py` | Dataset sync (case to item, same ids, no duplicates, archived cases), the host guard, nothing touches Langfuse without keys, prompt variants only inside the evals, run name and metadata |
@@ -484,6 +485,21 @@ reply, intent, urgency, content and tools were 35/35 in all six runs. `alert` mi
 
 **Conclusion: no measurable difference.** The variant averaged 1.7 more faithful cases out of 35, but the ranges overlap (33 appears in both groups) and the baseline itself moved by 2 cases between runs. Counting every faithful failure over the 105 case-runs of each prompt, 9 for the baseline against 4 for the variant is not significant (Fisher exact test, p about 0.25). The variant's failures are in other cases than the ones it was written for (gift card, return, fake employee), and the cases it targets failed in only one baseline run each, so they were not even stable failures to begin with. It is a hint that the rules don't hurt and may help, not a result: it would take more runs, and more cases, to tell a gain of one or two cases from noise. The variant was not promoted: production prompts are unchanged.
 
+
+## Client history sync
+
+`scripts/sync_orbit.py` copies the task history of the clients from Orbit, my task app, to Postgres on Neon (tables in [`db/001_client_tasks.sql`](db/001_client_tasks.sql)). It runs by hand on my Mac, with `CLIENT_HISTORY_OWNER_URL` and `ORBIT_EXPORT_PATH` set (see [`.env.example`](.env.example)):
+
+```bash
+uv run --env-file .env python -m scripts.check_clients            # validates the profiles (prints counts only)
+uv run --env-file .env python -m scripts.sync_orbit               # dry run: shows what would change, and a hash
+uv run --env-file .env python -m scripts.sync_orbit --yes HASH    # writes exactly what the dry run showed
+```
+
+- **Copied:** only the tasks with a client note, a comment that starts with `[client]` (the latest one wins), from the workspaces named in `orbit_workspace`. For each: workspace, project, code, title, status, priority, dates and that note.
+- **Not copied:** tasks without a note or cancelled, and `details`, `solution`, labels and the other comments. A task whose title or note looks sensitive (an email address, "password", "token"...) is left out unless allowed by hand.
+- **Removing:** a `[client]` comment with no text after the mark withdraws the note. A task that loses its note is deleted from the copy on the next run.
+- A workspace that looks wrong (it would be emptied, lose most of its rows, or has repeated task codes) is blocked and keeps its last copy. `--help` lists the flags.
 
 ## Stack
 

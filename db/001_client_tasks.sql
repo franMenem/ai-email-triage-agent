@@ -27,8 +27,10 @@ create table if not exists client_tasks (
     primary key (workspace, project, code)
 );
 
--- Read-only role for the agent. Created without a password: set it by hand with
--- the psql password command (it never goes in this file).
+-- Read-only role for the agent. Created without a password: it is set later by a local
+-- command that runs ALTER ROLE over TLS and prints nothing secret (it never goes in this
+-- file). Not psql's password command: it sends the password already hashed, which Neon
+-- reportedly rejects (not verified).
 do $$
 begin
     if not exists (select 1 from pg_roles where rolname = 'agent_reader') then

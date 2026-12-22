@@ -151,10 +151,10 @@ def test_unknown_keys_and_missing_required_fields_fail():
 def test_the_same_address_or_domain_in_two_profiles_is_an_error():
     a = {"name": "A", "language": "English", "tone": "t", "domains": ["acme.com"]}
     b = {**a, "name": "B"}
-    with pytest.raises(ClientsConfigError, match="acme.com"):
+    with pytest.raises(ClientsConfigError, match=r"#1 and #2"):
         client_profiles.parse_clients(json.dumps([a, b]))
     a2 = {**a, "domains": [], "emails": ["x@acme.com"]}
-    with pytest.raises(ClientsConfigError, match="x@acme.com"):
+    with pytest.raises(ClientsConfigError, match=r"#1 and #2"):
         client_profiles.parse_clients(json.dumps([a2, {**a2, "name": "B"}]))
 
 
@@ -369,3 +369,158 @@ def test_a_forged_sender_only_changes_the_tone_never_the_tools(monkeypatch):
     draft("stranger@example.org", clients=[ACME])
     assert requests[0].get("tools") == requests[1].get("tools")
     assert requests[0]["output_config"] == requests[1]["output_config"]
+
+
+# ------------------------------------------------------------------ orbit_workspace
+def _raw(*profiles):
+    base = {"language": "English", "tone": "t"}
+    return json.dumps([{**base, **p} for p in profiles])
+
+
+def test_orbit_workspace_is_stripped_and_normalized_to_nfc():
+    decomposed = "Cafe\u0301 Norte"  # e + combining acute
+    client = make("X", orbit_workspace=f"  {decomposed}  ")
+    assert client.orbit_workspace == "Caf\u00e9 Norte"  # NFC, no spaces
+    assert make("X", orbit_workspace=None).orbit_workspace is None
+
+
+@pytest.mark.parametrize("value", ["", "   ", "\t\n"])
+def test_an_empty_orbit_workspace_is_rejected(value):
+    with pytest.raises(ClientsConfigError, match="orbit_workspace"):
+        client_profiles.parse_clients(_raw({"name": "A", "orbit_workspace": value}))
+
+
+def test_two_null_orbit_workspaces_do_not_clash():
+    clients = client_profiles.parse_clients(
+        _raw({"name": "A", "orbit_workspace": None}, {"name": "B"})
+    )
+    assert [c.orbit_workspace for c in clients] == [None, None]
+
+
+def test_the_same_orbit_workspace_in_two_profiles_is_an_error_even_after_normalizing():
+    raw = _raw(
+        {"name": "A", "orbit_workspace": "Caf\u00e9"},
+        {"name": "B", "orbit_workspace": " Cafe\u0301 "},
+    )
+    with pytest.raises(ClientsConfigError, match="orbit_workspace") as error:
+        client_profiles.parse_clients(raw)
+    assert "Caf" not in str(error.value)
+
+
+def test_a_different_case_is_a_different_workspace():
+    raw = _raw({"name": "A", "orbit_workspace": "Acme"}, {"name": "B", "orbit_workspace": "acme"})
+    assert len(client_profiles.parse_clients(raw)) == 2
+
+
+def test_two_profiles_with_the_same_name_and_different_emails_do_not_clash():
+    raw = _raw(
+        {"name": "Same", "emails": ["a@acme.com"]},
+        {"name": "Same", "emails": ["b@acme.com"]},
+    )
+    assert len(client_profiles.parse_clients(raw)) == 2
+
+
+def test_two_profiles_with_the_same_name_and_the_same_email_do_clash():
+    raw = _raw(
+        {"name": "Same", "emails": ["a@acme.com"]},
+        {"name": "Same", "emails": ["a@acme.com"]},
+    )
+    with pytest.raises(ClientsConfigError, match="#1 and #2"):
+        client_profiles.parse_clients(raw)
+
+
+def test_a_profile_that_repeats_its_own_values_does_not_clash_with_itself():
+    raw = _raw(
+        {"name": "A", "emails": ["a@acme.com", "A@acme.com"], "domains": ["acme.com", "acme.com"]}
+    )
+    (client,) = client_profiles.parse_clients(raw)
+    assert client.emails == ["a@acme.com", "a@acme.com"]
+
+
+def test_duplicate_errors_name_position_and_field_but_never_the_value():
+    raw = _raw(
+        {"name": "Private Name", "emails": ["secret@private.io"], "orbit_workspace": "PRIV-WS"},
+        {"name": "Other", "emails": ["secret@private.io"]},
+    )
+    with pytest.raises(ClientsConfigError) as error:
+        client_profiles.parse_clients(raw)
+    message = str(error.value)
+    assert "#1" in message and "#2" in message and "emails" in message
+    for private in ("secret@private.io", "Private Name", "PRIV-WS", "private.io"):
+        assert private not in message
+
+
+# ------------------------------------------------------------------ scripts.check_clients
+def test_check_clients_reports_counts_and_source_without_values(monkeypatch, capsys):
+    from scripts import check_clients
+
+    monkeypatch.setenv(
+        "CLIENTS_JSON",
+        _raw({"name": "Private", "orbit_workspace": "PRIV-WS"}, {"name": "Other"}),
+    )
+    assert check_clients.main() == 0
+    out = capsys.readouterr().out
+    assert "CLIENTS_JSON" in out and "2 valid profiles (1 with orbit_workspace)" in out
+    assert "Private" not in out and "PRIV-WS" not in out
+
+
+def test_check_clients_uses_clients_file(monkeypatch, capsys, tmp_path):
+    from scripts import check_clients
+
+    path = tmp_path / "prod.json"
+    path.write_text(_raw({"name": "A"}), encoding="utf-8")
+    monkeypatch.setenv("CLIENTS_FILE", str(path))
+    assert check_clients.main() == 0
+    assert "CLIENTS_FILE" in capsys.readouterr().out
+
+
+def test_check_clients_with_no_source_loads_zero_profiles_and_fails(capsys):
+    from scripts import check_clients
+
+    assert check_clients.main() == 1
+    assert "0" in capsys.readouterr().err
+
+
+def test_check_clients_with_an_empty_list_fails(monkeypatch, capsys):
+    from scripts import check_clients
+
+    monkeypatch.setenv("CLIENTS_JSON", "[]")
+    assert check_clients.main() == 1
+    assert "No client profiles" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "field, value",
+    [
+        ("emails", "SECRETVALUE-not-an-email"),
+        ("domains", "SECRETVALUE-no-dot"),
+        ("domains", "secretvalue-corp.gmail.com"),  # webmail
+    ],
+)
+def test_invalid_profile_values_never_reach_the_output(monkeypatch, capsys, field, value):
+    from scripts import check_clients
+
+    monkeypatch.setenv("CLIENTS_JSON", _raw({"name": "A", field: [value]}))
+    assert check_clients.main() == 1
+    captured = capsys.readouterr()
+    assert field in captured.err  # the loc says where
+    assert "secretvalue" not in (captured.out + captured.err).lower()
+
+
+def test_check_clients_refuses_json_and_file_together(monkeypatch, capsys, tmp_path):
+    from scripts import check_clients
+
+    monkeypatch.setenv("CLIENTS_JSON", _raw({"name": "A"}))
+    monkeypatch.setenv("CLIENTS_FILE", str(tmp_path / "x.json"))
+    assert check_clients.main() == 1
+    assert "both set" in capsys.readouterr().err
+
+
+def test_check_clients_fails_without_echoing_values(monkeypatch, capsys):
+    from scripts import check_clients
+
+    monkeypatch.setenv("CLIENTS_JSON", _raw({"name": "SECRET-NAME", "orbit_workspace": "  "}))
+    assert check_clients.main() == 1
+    captured = capsys.readouterr()
+    assert "orbit_workspace" in captured.err
+    assert "SECRET-NAME" not in captured.err + captured.out
