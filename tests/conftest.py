@@ -31,7 +31,9 @@ def no_real_clients(monkeypatch, tmp_path):
 
 @pytest.fixture(autouse=True)
 def no_client_history_in_the_environment(monkeypatch):
-    """The tests never see the owner's Neon connection or Orbit's export folder
-    (the sync reads both from the environment)."""
+    """The tests never see the owner's Neon connections or Orbit's export folder
+    (the sync and the history tool read them from the environment)."""
+    monkeypatch.delenv("CLIENT_HISTORY_DATABASE_URL", raising=False)
     monkeypatch.delenv("CLIENT_HISTORY_OWNER_URL", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.delenv("ORBIT_EXPORT_PATH", raising=False)

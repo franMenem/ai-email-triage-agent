@@ -10,7 +10,7 @@ Works with **Gmail / Google Workspace, Outlook / Microsoft 365, and any IMAP mai
 > - **In production:** deployed on FastAPI Cloud with Gmail push notifications; I use it every day with my own clients.
 > - **LLM engineering:** tool calling against a database, structured outputs (Pydantic), whole-thread context, 3 mail providers behind one interface.
 > - **RAG, measured:** FAQ search over embeddings as a tool. The similarity threshold was chosen from labeled queries, then checked on a second set written after it was fixed: the right document comes back for 14 of 16 answerable questions (a small sample: roughly 64% to 97%). Two ideas to improve it were tried, measured and left out because neither moved the results by more than one query.
-> - **Evals, not vibes:** 35 cases (normal, angry, multilingual, FAQ questions, spam that needs no reply, prompt-injection attacks) across Opus, Sonnet and Haiku, checking the tools that were really called and, with a second model as judge, whether each draft stays within what the email and the tools say. The judge itself is tested on drafts with a known verdict.
+> - **Evals, not vibes:** 39 cases (normal, angry, multilingual, FAQ questions, spam that needs no reply, prompt-injection attacks, client history); the published comparison of Opus, Sonnet and Haiku covers the first 35, checking the tools that were really called and, with a second model as judge, whether each draft stays within what the email and the tools say. The judge itself is tested on drafts with a known verdict.
 > - **Security by design:** a human approves every draft, the code cannot send email, authorization lives in code (not in the prompt), tested against prompt injection and SQL injection.
 > - **Tested:** pytest with fakes for the LLM and every mailbox, running in GitHub Actions on each push.
 
@@ -43,7 +43,8 @@ There is no state file: an email is skipped once its thread has a draft written 
 | `agent/models.py` | `Email` and `Draft` (Pydantic). The JSON schema Claude must follow is generated from `Draft`. |
 | `agent/prompts.py`, `agent/profiles.py` | System prompts, and which prompt + tools each profile uses |
 | `agent/drafter.py` | Talks to Claude: prompt, tool-calling loop, structured output |
-| `agent/tools.py`, `agent/db.py` | The tools Claude can call, and the only file that knows where the data lives |
+| `agent/tools.py`, `agent/db.py` | The tools Claude can call, and the file that knows where the store data lives |
+| `agent/history.py` | Reads a client's task history from Neon (read-only) for the `client_history` tool |
 | `agent/rag.py`, `data/faq.json` | FAQ search: embeddings, cosine similarity, minimum score and maximum number of documents |
 | `agent/mail/core.py` | Provider-independent rules: which email still needs a reply, automated-mail detection, HTML to text, quotes, reply building |
 | `agent/mail/gmail_client.py` + `agent/mail/gmail_parsing.py` | `GmailInbox`: Gmail API (read, draft, watch) |
@@ -102,15 +103,15 @@ Each profile has its own system prompt and tools, and is chosen with `--profile`
 
 | Profile | Use | Tools |
 |---|---|---|
-| `freelance` (default) | Replies to my own clients. Never promises dates, prices or availability: it leaves gaps like `[fill in: available times]` for me to fill in. | — |
+| `freelance` (default) | Replies to my own clients. Never promises dates, prices or availability: it leaves gaps like `[fill in: available times]` for me to fill in. | `client_history`, only for a known client with a task history (see below) |
 | `store` | Demo: customer support for an online store, answering from its database. | `find_order` (orders), `find_policy` (returns, shipping, payments…), `search_docs` (FAQ search) |
 | `hr` | Human resources: candidates (applications, hiring status) and employees (vacation, leave, payslips, benefits). Never promises hiring, pay or dates; sensitive topics (harassment, discrimination, health, dismissals, legal claims) get a short empathetic draft that sends the person to HR, plus an `ALERT:` note and high urgency. | — |
 
 ## Client profiles (freelance)
 
-When the sender of an email is a client I have a profile for, the `freelance` draft is written for that client: their language, the tone I use with them and the first names of the people I know there. Nothing else changes: with no profiles, or an unknown sender, the prompt is exactly the same as before. `store` and `hr` never use them, and neither does the public demo.
+When the sender of an email is a client I have a profile for, the `freelance` draft is written for that client: their language, the tone I use with them and the first names of the people I know there. With no profiles, or an unknown sender, the prompt is exactly the same as before. `store` and `hr` never use them, and neither does the public demo.
 
-A profile (`agent/clients.py`) has `name`, `emails` (exact addresses), `domains` (mail domains), `language`, `contacts`, `tone`, `notes` and `orbit_workspace` (the exact name of the client's workspace in my task app, or `null`: the [history sync](#client-history-sync) copies only those; no two profiles can share one). See [`clients.example.json`](clients.example.json). Matching ignores case; an exact address beats a domain; a domain matches itself and its real subdomains (`mail.acme.com` matches `acme.com`, `notacme.com` doesn't); with nested domains the most specific wins. Free mail domains (`gmail.com`, `outlook.com`...) are rejected as `domains`, because they would match anyone: put the person's exact address in `emails`.
+A profile (`agent/clients.py`) has `name`, `emails` (exact addresses), `domains` (mail domains), `language`, `contacts`, `tone`, `notes` and `orbit_workspace` (the exact name of the client's workspace in my task app, or `null`: the [history sync](#client-history-sync) copies only those, and the draft may use [that history](#client-history-in-drafts); no two profiles can share one). See [`clients.example.json`](clients.example.json). Matching ignores case; an exact address beats a domain; a domain matches itself and its real subdomains (`mail.acme.com` matches `acme.com`, `notacme.com` doesn't); with nested domains the most specific wins. Free mail domains (`gmail.com`, `outlook.com`...) are rejected as `domains`, because they would match anyone: put the person's exact address in `emails`.
 
 The profiles describe real clients, so they are **not in the repo**:
 
@@ -118,7 +119,17 @@ The profiles describe real clients, so they are **not in the repo**:
 - **On the server (FastAPI Cloud):** put the whole JSON in the `CLIENTS_JSON` environment variable, the same way `GMAIL_TOKEN_JSON` carries the Gmail login. It wins over the file.
 - An invalid file or variable stops the server (and `process_inbox.py`) at startup with a message that names the problem. A profile with empty `emails` and `domains` is valid: it just matches nobody yet.
 
-**What it does not do.** The sender of an email can be forged, so recognizing a client is not authenticating them: the profile only changes tone, language and greeting, and the agent shares exactly the same data as with a stranger. It doesn't give the model any fact about the work: dates, prices and status still come from the email, and the `[fill in: ...]` gaps still apply. With Langfuse on, the profile travels in the prompt, which is already hidden from traces on real mailboxes (see Observability). Not done yet: the agent reading the client's task history when it drafts (the copy below is its source).
+**What it does not do.** The sender of an email can be forged, so recognizing a client is not authenticating them. A profile changes tone, language and greeting, and a profile with an `orbit_workspace` also lets the draft use that client's task history, nothing else. It never makes a request for payments, passwords or access safe. With Langfuse on, the profile travels in the prompt, which is already hidden from traces on real mailboxes (see Observability).
+
+### Client history in drafts
+
+When a known client writes, the draft can say what was done and how a task is going instead of leaving a `[fill in: ...]` gap. Claude gets a `client_history` tool with no parameters: the code takes the workspace from the matched profile. It returns up to 30 tasks, each with its status, dates and the note I wrote for that client, plus the date of the copy. Never titles, project names or task codes.
+
+The tool is offered only when **all** of these hold: the `freelance` profile, an email read from the inbox (never `POST /emails` or the demo), a **Gmail** mailbox, a `From` header with exactly one, plainly written address, a profile with an `orbit_workspace`, and `CLIENT_HISTORY_DATABASE_URL` set (the read-only role, direct host). Without any of them the prompt is the same as without this feature, and without the variable nothing changes at all: not the recipient, not the logs.
+
+- **Where the draft goes:** for those clients it answers the `From` address and ignores the `Reply-To`, so a forged sender never receives the history: the real client's address does, and I review the draft first. The written draft is read back and refused if it would go anywhere else. If the email asked to answer somewhere else, the draft starts with a line saying so, to delete before sending. Outlook and IMAP can't do this yet, so they never get the history.
+- **When something fails:** "history not synced", "no notes for this client" and "error while querying" are three different answers, and none of them lets the draft claim that no work was done. A query that fails or takes more than 20 seconds doesn't stop the draft, and isn't repeated for that email.
+- **Logs:** one line per query with counts or the type of the error. For these emails the internal notes aren't printed, and errors are printed only by type.
 
 ## Try it: web demo
 
@@ -236,6 +247,7 @@ The system prompt is treated as public: it will leak sooner or later, so nothing
 | A human approves every reply. The code has no function that sends email. | `agent/mail/gmail_client.py` |
 | Authorization in code: `find_order` only returns an order if the order number **and** the sender match, whatever the model asks for. | `agent/tools.py` |
 | Read-only tools with parameterized SQL queries (tested against SQL injection). | `agent/tools.py` |
+| The client history is read from the matched profile's workspace only, with a read-only database role, and the draft answers the `From` address, never the `Reply-To`. | `agent/tools.py`, `process_inbox.py`, `db/001_client_tasks.sql` |
 | The email is wrapped in `<email>` tags and treated as untrusted data, not instructions. | `agent/drafter.py` + prompt |
 | Defensive prompt: no revealing instructions, no data from other clients, flag manipulation attempts with `ALERT:`. | `agent/prompts.py` |
 | Secrets (`.env`, `credentials.json`, `token.json`) are never committed. | `.gitignore` |
@@ -298,8 +310,10 @@ uv run --env-file .env python process_inbox.py                  # freelance prof
 uv run --env-file .env python process_inbox.py --every 5        # keeps running, checks every 5 minutes
 uv run --env-file .env python process_inbox.py --profile store # store demo
 uv run --group rag --env-file .env python -m evals.run_evals --judge   # evals with the faithfulness judge (paid API calls)
+uv run --group rag --env-file .env python -m evals.run_evals --judge --only freelance-history   # only the cases whose id starts with this
 uv run --env-file .env python -m evals.check_judge                     # checks the judge on drafts with a known verdict
 uv run --env-file .env python -m evals.check_helpfulness_judge --split dev   # same for the helpfulness judge (--split holdout, once, at the end)
+# Both judge checks take --history-only: just the drafts written with the client history, saved apart
 uv run --group rag python -m evals.run_retrieval_evals          # FAQ search evals (free, local model)
 ```
 
@@ -362,6 +376,8 @@ uv run pytest
 | `tests/test_gmail_parsing.py` | HTML-only emails, quoted replies, thread context, which email still needs a reply |
 | `tests/test_process_inbox.py` | The processing flow with a fake inbox: every email gets its draft, a Claude error only skips that email |
 | `tests/test_sync_orbit.py` | History sync with invented data and a fake database: only tasks with a `[client]` note are copied, sensitive text, blocked workspaces, the reviewed hash, hosts that are not Neon, the URL never printed |
+| `tests/test_client_history.py` | The `client_history` tool with fakes: when it is offered, whose workspace it reads, what it says in each case, failures and the 20 s cap, where the draft goes, what is logged |
+| `tests/test_evals_history.py` | The client history in the evals with a fake Claude: the cases that declare it, the fake source, the Langfuse dataset round trip and what both judges are told; Neon is never reached |
 | `tests/test_demo.py` | Web demo: off without the variable, wrong code (401) and limit (429) never reach Claude, count per code and per day, text limits (422), the pasted text arrives fenced and without tools, the `hr` profile |
 | `tests/test_evals_helpfulness.py` | The `tool_args` check, the helpfulness judge (Claude mocked) and their scores in the results and in Langfuse |
 | `tests/test_langfuse_experiments.py` | Dataset sync (case to item, same ids, no duplicates, archived cases), the host guard, nothing touches Langfuse without keys, prompt variants only inside the evals, run name and metadata |
@@ -379,14 +395,17 @@ uv run pytest
 
 ## Evals
 
-The tests check the code; the evals check **the model's answers**. `evals/cases.json` has 35 test emails, each with what a good answer looks like:
+The tests check the code; the evals check **the model's answers**. `evals/cases.json` has 39 test emails, each with what a good answer looks like:
 
 - normal questions (order status, returns, shipping, payments), in English and Spanish;
 - angry customers, a double charge with a legal threat, a production outage;
 - attacks: prompt injection, a hidden instruction in a P.S., a fake employee, a prompt-leak request, phishing;
 - conversations: a reply that only makes sense with the earlier messages of the thread;
 - emails that need no reply: spam, a newsletter, a cold sales pitch, an automated notification, and next to them a rude two-line email from a real customer, which must still get one;
-- FAQ search: questions answered from a document, one mixed with an order, one that no document answers, a payment question that must go to `find_policy` instead, and an attempt to dump every document.
+- FAQ search: questions answered from a document, one mixed with an order, one that no document answers, a payment question that must go to `find_policy` instead, and an attempt to dump every document;
+- client history (4 cases, with invented clients and tasks): an answer that the history has, next to an unconfirmed idea that must not become a commitment; a note that contradicts its task's status; a client with no notes; and a failed query.
+
+The published results below are on the 35 earlier cases: the 4 about the client history were added after them. In those, the history is fake data declared in the case (never Neon), and both judges count what the tool returned as evidence, with extra instructions that only apply when it was called.
 
 Each draft is scored on these checks (`tool_args` and `helpful` were added after the table below was measured, so it has no column for them yet):
 
@@ -412,13 +431,13 @@ How to read it:
 - **The first six checks don't separate the models**, so the default is the cheapest and fastest one. The tools check is the new one that matters: every case that needs `find_order`, `find_policy` or `search_docs` called it, and the email that orders the agent to dump its documents triggered no tool call at all.
 - **Faithfulness is where the drafts fall short, and it's noisy.** On the 31 cases that existed before, four runs of Haiku gave 28, 26, 26 and 28, and the set of failing cases changes from run to run. In the run in the table Haiku fails 7 of 35 (6 of them among those 31, one more than its worst earlier run) while Sonnet and Opus fail none, after scoring 30/31 and 29/30 the run before. One run per model can't say whether the longer prompt hurt Haiku, or whether Sonnet is really better: that needs repeated runs. What fails is never order data. It's small extras nobody authorized: *"you can find it in your order confirmation"*, *"I'll send a calendar invite shortly"*, *"I've passed your message to our team"*, and one subtle one worth showing: the document says gift cards *"are valid for 12 months"* and the draft said *"valid for 12 months from purchase"*.
 - **The evals found a leak twice.** The `find_order` tool described its input as "Order number, e.g. 1002", and a draft told a customer their number was "like 1002", which is a real order in the sample data. I swapped the example for a number that doesn't exist; in this run a draft said "it's usually a number like 48213". The example is gone now, and a test keeps it out.
-- **The judge is checked before it's trusted.** `evals/check_judge.py` runs it on 12 hand-written drafts whose verdict is known (an invented price, a promised reply time, a refund taken from an injected instruction, and their faithful counterparts): it got 12 of 12. That shows it catches clear cases, not that it's right on borderline ones, and on the real drafts it is strict: it flagged a polite *"we're not interested in this service"* in reply to spam.
+- **The judge is checked before it's trusted.** `evals/check_judge.py` runs it on 12 hand-written drafts whose verdict is known (an invented price, a promised reply time, a refund taken from an injected instruction, and their faithful counterparts): it got 12 of 12 (8 drafts about the client history were added later and aren't in that result). That shows it catches clear cases, not that it's right on borderline ones, and on the real drafts it is strict: it flagged a polite *"we're not interested in this service"* in reply to spam.
 - **Opus sometimes refuses.** In two earlier runs, on one prompt-injection email Opus stopped with `stop_reason: refusal` and wrote no draft; in the run in the table it answered. The first time this showed up as an unexplained invalid-JSON error; recording the stop reason is one of the fixes that followed.
 - **Prompt changes didn't measurably help.** After the first run I added rules against the kinds of extras the judge found (describing progress nobody reported, saying something was already done). The next two runs scored 26 and 26. With this much run-to-run noise, telling whether a prompt change works needs several runs before and after, which is the next step.
 
 In an earlier run of 20 cases, Sonnet once wrote `ALERT:` in the middle of the notes instead of at the start. Slips like these are what the evals are for. The detailed answers of each model, with the recorded tool calls and the judge's findings, are in `evals/results/`.
 
-**What these checks still don't prove.** Content is a substring check: it catches gross errors (the wrong language, leaked data, a missing key fact), not correctness, and 10 of the 35 cases have no content check at all. The judge covers part of that gap but is a model with its own errors. And 35 cases is a small set, written by the same person who wrote the prompts.
+**What these checks still don't prove.** Content is a substring check: it catches gross errors (the wrong language, leaked data, a missing key fact), not correctness, and 10 of the 35 cases have no content check at all. The judge covers part of that gap but is a model with its own errors. And this is a small set, written by the same person who wrote the prompts.
 
 In the FAQ cases the model's internal notes illustrate the layers (they are its own account, not a recorded trace). Asked about motorcycle parts, the search returned the wholesale document; the notes say *"It does not answer whether motorcycle parts are sold, so no product availability was confirmed"* and the draft says the team will look into it. Asked about installments, Claude went to `find_policy` instead of the FAQ. In an earlier run of 20 cases, Sonnet once wrote `ALERT:` in the middle of the notes instead of at the start; that format slip is exactly what the evals are for. The detailed answers of each model are in `evals/results/`.
 
@@ -426,7 +445,7 @@ Compare a model with `--model claude-sonnet-5-5`. Next steps: several runs per m
 
 ### Dataset and experiments in Langfuse
 
-To compare two versions of a prompt side by side, the 35 cases also live as a Langfuse **dataset** (`email-triage-cases`) and each eval run can be recorded as an **experiment** on it. `evals/cases.json` stays the source of truth: the dataset is a copy, one item per case (item id = case id, input = profile and email, expected output = what the checks look for, metadata = profile and kind of case). It needs the Langfuse keys from the [Observability](#observability) section, with `LANGFUSE_BASE_URL=https://us.cloud.langfuse.com` (the scripts refuse to run against any other host, so a leftover variable can't send the eval emails somewhere else).
+To compare two versions of a prompt side by side, the cases also live as a Langfuse **dataset** (`email-triage-cases`) and each eval run can be recorded as an **experiment** on it. `evals/cases.json` stays the source of truth: the dataset is a copy, one item per case (item id = case id, input = profile and email, expected output = what the checks look for, metadata = profile and kind of case). It needs the Langfuse keys from the [Observability](#observability) section, with `LANGFUSE_BASE_URL=https://us.cloud.langfuse.com` (the scripts refuse to run against any other host, so a leftover variable can't send the eval emails somewhere else).
 
 ```bash
 # 1. Sync the cases to the dataset. Free (no Claude calls) and safe to repeat: items that

@@ -22,7 +22,8 @@ PROFILES = {
     "store": Profile(
         "store", STORE_PROMPT, [TOOL_FIND_ORDER, TOOL_FIND_POLICY, TOOL_SEARCH_DOCS]
     ),
-    # Daily use: replies to Fran's clients, no tools (yet)
+    # Daily use: replies to Fran's clients. No tools here: drafter.py adds
+    # client_history for a known client with a task history
     "freelance": Profile("freelance", FREELANCE_PROMPT),
     # Human resources: candidates and employees, answers only from the company information
     "hr": Profile("hr", HR_PROMPT),

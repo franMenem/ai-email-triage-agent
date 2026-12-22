@@ -31,6 +31,7 @@ dependencies = [
     { name = "msal" },
     { name = "opentelemetry-instrumentation-anthropic" },
     { name = "psycopg", extra = ["binary"] },
+    { name = "tzdata" },
 ]
 
 [package.dev-dependencies]
@@ -53,6 +54,7 @@ requires-dist = [
     { name = "msal", specifier = ">=1.39.0" },
     { name = "opentelemetry-instrumentation-anthropic", specifier = ">=0.63.1" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.10" },
+    { name = "tzdata", specifier = ">=2026.6" },
 ]
 
 [package.metadata.requires-dev]

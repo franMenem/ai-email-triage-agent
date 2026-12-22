@@ -84,6 +84,10 @@ def connect():
 class GmailInbox:
     """The inbox operations the agent needs, on top of a Gmail API client."""
 
+    # create_draft can answer the From and ignore the Reply-To, which the client
+    # history requires (see process_inbox.py)
+    supports_reply_to_sender = True
+
     def __init__(self, service):
         self._messages = service.users().messages()
         self._threads = service.users().threads()
@@ -155,12 +159,25 @@ class GmailInbox:
             thread=format_thread(thread["messages"], message_id),
         )
 
-    def create_draft(self, message_id, text):
+    def reply_headers(self, message_id):
+        """The raw From and Reply-To headers of a message ("" if missing)."""
+        message = self._messages.get(
+            userId="me",
+            id=message_id,
+            format="metadata",
+            metadataHeaders=["From", "Reply-To"],
+        ).execute()
+        h = get_headers(message)
+        return h.get("from", ""), h.get("reply-to", "")
+
+    def create_draft(self, message_id, text, *, reply_to_sender=False):
         """Saves `text` as a draft reply, inside the original email's thread."""
         original = self._messages.get(
             userId="me", id=message_id, format="metadata"
         ).execute()
-        raw = build_reply(get_headers(original), text)
+        raw = build_reply(
+            get_headers(original), text, reply_to_sender=reply_to_sender
+        )
         body = {"message": {"raw": raw, "threadId": original["threadId"]}}
         return self._service.users().drafts().create(userId="me", body=body).execute()
 

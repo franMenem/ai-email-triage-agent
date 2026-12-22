@@ -3,6 +3,10 @@ Processes the inbox: for each email the agent handles that still needs a reply,
 Claude writes it and it is saved as a DRAFT in the same conversation.
 It never sends anything: you review the draft and send it.
 
+With Gmail and CLIENT_HISTORY_DATABASE_URL set, the draft for a known client with a task
+history (freelance profile) can use that history, and then it answers the From address,
+never the Reply-To.
+
 Run it with: uv run --env-file .env python process_inbox.py
 (uses the Claude API: each new email is a paid call; the mailbox is MAIL_PROVIDER, see inboxes.py)
 
@@ -15,11 +19,14 @@ To keep it running and check the inbox every N minutes (Ctrl+C stops it):
 
 import argparse
 import asyncio
+import os
+from email.utils import getaddresses
 from typing import Protocol
 
 import anthropic
 
 from agent import clients, tracing
+from agent.clients import find_client, sender_address, single_sender_address
 from agent.drafter import draft_reply
 from agent.mail.inboxes import open_inbox
 from agent.models import Email
@@ -36,6 +43,43 @@ class Inbox(Protocol):
     def create_draft(self, message_id: str, text: str): ...
 
 
+# Added on top of the draft when the email asked to answer somewhere else. For Fran to
+# read and delete: internal notes don't reach the draft in the mailbox
+REPLY_TO_NOTE = (
+    "[nota para Fran: el mail pedía responder a {addresses}; se respondió al "
+    "remitente. Borrá esta línea antes de enviar]"
+)
+
+
+async def other_reply_addresses(profile, inbox, message_id, mail) -> list[str] | None:
+    """Decides whether this email may use the client history, which needs a draft that
+    answers the sender. None: no, handle it as usual. A list: yes, and these are the
+    Reply-To addresses to tell Fran about (empty when none differs from the sender).
+
+    Only with CLIENT_HISTORY_DATABASE_URL set, for the freelance profile, an inbox that
+    can answer the From (optional `supports_reply_to_sender` and `reply_headers`), and a
+    known client with an orbit_workspace. Anything doubtful means no."""
+    if not os.environ.get("CLIENT_HISTORY_DATABASE_URL"):
+        return None  # the feature is off: nothing changes
+    if profile != "freelance" or not getattr(inbox, "supports_reply_to_sender", False):
+        return None
+    client = find_client(mail.sender, clients.get_clients())
+    if client is None or not client.orbit_workspace:
+        return None
+    try:
+        from_header, reply_to = await asyncio.to_thread(inbox.reply_headers, message_id)
+        sender = single_sender_address(from_header)
+        if sender is None or sender != sender_address(mail.sender):
+            print("  Client history off: the From header has no single, matching address")
+            return None
+        asked = [a.strip().lower() for _, a in getaddresses([reply_to]) if a.strip()]
+    except Exception as e:
+        print(f"  Client history off: reply headers unavailable ({type(e).__name__})")
+        return None
+    asked = list(dict.fromkeys(asked))
+    return asked if any(a != sender for a in asked) else []
+
+
 async def process_new_emails(profile, inbox: Inbox, draft_fn=draft_reply):
     # The mail clients are blocking: asyncio.to_thread runs each call in a worker
     # thread, so the server keeps answering other requests while it waits.
@@ -47,20 +91,38 @@ async def process_new_emails(profile, inbox: Inbox, draft_fn=draft_reply):
         # Whatever fails for one email (reading it, Claude, an answer that isn't a
         # valid Draft, saving the draft) skips only that email: the rest of the round
         # goes on. No draft is created for it, so the next run retries it.
+        history = False  # may this draft use the client's history?
         try:
             mail = await asyncio.to_thread(inbox.read_email, message_id)
             print(f"\n— From: {mail.sender} | Subject: {mail.subject}")
-            draft = await draft_fn(mail, profile)
-            await asyncio.to_thread(inbox.create_draft, message_id, draft.draft)
+            others = await other_reply_addresses(profile, inbox, message_id, mail)
+            history = others is not None
+            if history:
+                draft = await draft_fn(mail, profile, allow_history=True)
+                text = draft.draft
+                if others:
+                    note = REPLY_TO_NOTE.format(addresses=", ".join(others))
+                    text = f"{note}\n\n{text}"
+                await asyncio.to_thread(
+                    inbox.create_draft, message_id, text, reply_to_sender=True
+                )
+            else:
+                draft = await draft_fn(mail, profile)
+                await asyncio.to_thread(inbox.create_draft, message_id, draft.draft)
         except anthropic.APIError as e:
-            print(f"  Claude API error, will retry: {e}")
+            # With the history, an error can quote it: only its type is printed
+            detail = type(e).__name__ if history else e
+            print(f"  Claude API error, will retry: {detail}")
             continue
         except Exception as e:
-            print(f"  Error on email {message_id}, skipped, will retry: {e!r}")
+            detail = type(e).__name__ if history else repr(e)
+            print(f"  Error on email {message_id}, skipped, will retry: {detail}")
             continue
 
         print(f"  Intent: {draft.intent} | Urgency: {draft.urgency}")
-        print(f"  Internal notes: {draft.internal_notes}")
+        # The notes can quote the client's history: they don't go to the server's log
+        if not history:
+            print(f"  Internal notes: {draft.internal_notes}")
         if draft.needs_reply:
             print("  ✅ Draft created")
         else:

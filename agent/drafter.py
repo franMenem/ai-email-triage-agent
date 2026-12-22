@@ -4,21 +4,26 @@ Claude writes the draft reply for an email.
 Uses the async client, the system prompt and tools of the chosen profile
 (profiles.py) and a structured output, so the result always matches `Draft`.
 While Claude asks for tools, they run (tools.py) and the results go back to it.
+A known client with a task history also gets the client_history tool, but only for
+emails that arrive through the inbox (`allow_history`).
 """
 
 import asyncio
+import os
 import re
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 import anthropic
+from pydantic import ValidationError
 
 from agent import clients as client_profiles
 from agent import tracing
 from agent.clients import ClientProfile, find_client
+from agent.history import HistoryProvider, neon_history
 from agent.models import Draft, Email
 from agent.profiles import PROFILES, Profile
-from agent.prompts import CLIENT_PROFILE_SECTION, DEMO_SECTION
-from agent.tools import run_tool
+from agent.prompts import CLIENT_PROFILE_SECTION, DEMO_SECTION, with_client_history
+from agent.tools import HISTORY_ERROR, TOOL_CLIENT_HISTORY, run_tool
 
 # Created once per module; the API key comes from ANTHROPIC_API_KEY
 client = anthropic.AsyncAnthropic()
@@ -34,6 +39,9 @@ DRAFT_SCHEMA = Draft.model_json_schema()
 MAX_TOOL_ROUNDS = 5
 # A draft is up to 150 words plus the notes: the public demo doesn't need more than this
 DEMO_MAX_TOKENS = 2000
+# The whole history tool call, retry included, in seconds. A connection that hangs must
+# not keep the inbox processing locked
+HISTORY_TOOL_TIMEOUT = 20
 
 
 # What goes in the draft when the email doesn't deserve a reply. A draft is still
@@ -50,6 +58,44 @@ NO_REPLY_NOTE = (
 
 class DraftError(Exception):
     """Claude didn't produce a draft for this email (the API itself answered fine)."""
+
+
+@dataclass
+class _ClientHistory:
+    """What the history tool needs for one draft."""
+
+    client: ClientProfile
+    provider: HistoryProvider
+    failed: bool = False  # a failed query isn't repeated within the same draft
+
+
+async def _run_history(history: _ClientHistory, block, email: Email) -> str:
+    if history.failed:
+        return HISTORY_ERROR
+    # The tool's log line is collected and printed here: after a timeout its thread
+    # goes on, and must not log a result that was never returned
+    lines = []
+    try:
+        text = await asyncio.wait_for(
+            asyncio.to_thread(
+                run_tool,
+                block.name,
+                block.input,
+                email,
+                client=history.client,
+                history=history.provider,
+                log=lines.append,
+            ),
+            HISTORY_TOOL_TIMEOUT,
+        )
+    except TimeoutError as e:
+        # The thread can't be stopped: it ends when the connection times out
+        lines = [f"client_history: error={type(e).__name__}"]
+        text = HISTORY_ERROR
+    for line in lines:
+        print(line)
+    history.failed = text == HISTORY_ERROR
+    return text
 
 
 async def call_claude(
@@ -79,6 +125,9 @@ async def draft_reply(
     trace: list | None = None,
     business_info: str | None = None,
     clients: list[ClientProfile] | None = None,
+    *,
+    allow_history: bool = False,
+    history_provider: HistoryProvider | None = None,
 ) -> Draft:
     """Drafts the reply to one email. If `trace` is a list, every tool call is appended
     to it as {"tool", "input", "result"}: the evals use it to check what Claude did
@@ -90,10 +139,17 @@ async def draft_reply(
 
     `clients` are the client profiles to recognize the sender with (None: the configured
     ones, see clients.py). Only the freelance profile uses them, and never the demo: its
-    sender is typed by an anonymous visitor, and the profiles are Fran's private data."""
+    sender is typed by an anonymous visitor, and the profiles are Fran's private data.
+
+    `allow_history` offers the client_history tool to a known client with an
+    orbit_workspace. Only process_new_emails passes it, after making sure the draft
+    goes to the sender; POST /emails never does. `history_provider` replaces Neon
+    (the tests pass a fake); without it and without CLIENT_HISTORY_DATABASE_URL the
+    tool is not offered."""
     chosen = PROFILES[profile]
     demo = business_info is not None
     client = None
+    history = None
     if demo:
         chosen = replace(chosen, prompt=chosen.prompt + DEMO_SECTION, tools=[])
     elif profile == "freelance":
@@ -103,8 +159,30 @@ async def draft_reply(
             # The static rules go in the system prompt (same for every client); the
             # client's own data goes in the user message, next to the email it describes
             chosen = replace(chosen, prompt=chosen.prompt + CLIENT_PROFILE_SECTION)
+            if allow_history and client.orbit_workspace:
+                provider = history_provider
+                if provider is None and os.environ.get("CLIENT_HISTORY_DATABASE_URL"):
+                    provider = neon_history
+                if provider is not None:
+                    history = _ClientHistory(client, provider)
+                    chosen = replace(
+                        chosen,
+                        prompt=with_client_history(chosen.prompt),
+                        tools=[*chosen.tools, TOOL_CLIENT_HISTORY],
+                    )
     with tracing.email_trace(email, profile, model, demo=demo) as traced:
-        draft = await _draft(email, chosen, model, trace, business_info, client)
+        try:
+            draft = await _draft(
+                email, chosen, model, trace, business_info, client, history
+            )
+        except ValidationError as e:
+            if history is None:
+                raise
+            # Its message quotes the answer, which may quote the history, and the
+            # trace would record it
+            raise DraftError(
+                f"Claude's answer is not a valid draft ({type(e).__name__})"
+            ) from None
         traced.finish(draft)
         return draft
 
@@ -141,6 +219,7 @@ async def _draft(
     trace: list | None,
     business_info: str | None = None,
     client: ClientProfile | None = None,
+    history: _ClientHistory | None = None,
 ):
     thread = (
         f"Earlier messages in this thread (oldest first):\n{email.thread}\n---\n"
@@ -179,9 +258,12 @@ async def _draft(
                 with tracing.tool_span(block.name, block.input) as record:
                     # In a worker thread: the tools hit sqlite and the embedding
                     # model, and must not block the server's event loop
-                    text = await asyncio.to_thread(
-                        run_tool, block.name, block.input, email
-                    )
+                    if block.name == "client_history" and history is not None:
+                        text = await _run_history(history, block, email)
+                    else:
+                        text = await asyncio.to_thread(
+                            run_tool, block.name, block.input, email
+                        )
                     record(text)
                 if trace is not None:
                     trace.append(

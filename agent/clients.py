@@ -7,9 +7,11 @@ profile adds the profile to the prompt (drafter.py) and the draft comes out in t
 client's voice.
 
 SECURITY: the sender of an email can be forged, so recognizing a client is NOT
-authentication. A profile only changes tone, language and greeting. It never unlocks
-data, tools or anything the agent was not allowed to do for an unknown sender. Keep
-it that way: don't make a decision about access depend on find_client().
+authentication. A profile changes tone, language and greeting, and one with an
+orbit_workspace also lets the draft use that client's task history, and nothing else.
+That is acceptable only because such a draft always goes to the From address (the real
+client), never to the Reply-To, and Fran always reviews it before sending. Don't make
+any other decision about access depend on find_client().
 
 Where the profiles live (they have real clients' names, so never in git):
 - CLIENTS_JSON: the whole JSON in an environment variable. For the deploy, the same
@@ -24,8 +26,9 @@ a typo must not make the agent silently forget its clients.
 
 import json
 import os
+import re
 import unicodedata
-from email.utils import parseaddr
+from email.utils import getaddresses, parseaddr
 from functools import lru_cache
 from pathlib import Path
 
@@ -212,6 +215,32 @@ def sender_address(sender: str) -> str | None:
     if not (local and at and domain.strip(".")):
         return None
     return address
+
+
+# A plain address and nothing else: dot-separated atoms, "@", a domain with a dot and no
+# trailing one. No quotes, brackets, commas, colons, spaces, control or non-ASCII
+# characters. An allowlist, so what isn't foreseen is rejected.
+_ATOM = r"[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+"
+_PLAIN_ADDRESS = re.compile(
+    rf"{_ATOM}(\.{_ATOM})*@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+"
+)
+
+
+def single_sender_address(header: str) -> str | None:
+    """The address of a From header that has exactly one, written plainly; else None.
+
+    Stricter than sender_address on purpose: the history draft is addressed to this
+    value. With "=?" (an encoded word) inside the address, writing the header again
+    can turn it into another recipient."""
+    found = getaddresses([header or ""])
+    if len(found) != 1:
+        return None
+    address = found[0][1]
+    # "in header": the parser drops comments, as in a(b)@x.com; only an address written
+    # in one piece counts
+    if "=?" in address or address not in header or not _PLAIN_ADDRESS.fullmatch(address):
+        return None
+    return address.lower()
 
 
 def find_client(sender: str, clients) -> ClientProfile | None:

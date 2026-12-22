@@ -13,6 +13,7 @@ dependencies = [
     "msal>=1.39.0",
     "opentelemetry-instrumentation-anthropic>=0.63.1",
     "psycopg[binary]>=3.3.10",
+    "tzdata>=2026.6",
 ]
 
 [tool.fastapi]

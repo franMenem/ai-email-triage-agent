@@ -95,7 +95,9 @@ def format_thread(messages, current_id):
     return format_thread_text(entries)
 
 
-def build_reply(original_headers, text):
+def build_reply(original_headers, text, *, reply_to_sender=False):
     """The reply as a raw (base64url) email, ready for the Gmail drafts API."""
-    raw = build_reply_message(original_headers, text).as_bytes()
+    raw = build_reply_message(
+        original_headers, text, reply_to_sender=reply_to_sender
+    ).as_bytes()
     return base64.urlsafe_b64encode(raw).decode()

@@ -9,9 +9,13 @@ is built. Pure functions only: no network, easy to test.
 
 import re
 from dataclasses import dataclass
+from email import policy
 from email.message import EmailMessage
+from email.parser import BytesParser
 from email.utils import parseaddr
 from html.parser import HTMLParser
+
+from agent.clients import single_sender_address
 
 # Only conversations with activity in the last N days: old threads are never answered
 PENDING_MAX_DAYS = 7
@@ -163,12 +167,23 @@ def format_thread(earlier: list[tuple[str, str, str]]) -> str:
     return "\n---\n".join(blocks)
 
 
-def build_reply_message(original_headers: dict[str, str], text: str) -> EmailMessage:
-    """The reply to an email (headers in lowercase), threaded with In-Reply-To/References."""
+def build_reply_message(
+    original_headers: dict[str, str], text: str, *, reply_to_sender: bool = False
+) -> EmailMessage:
+    """The reply to an email (headers in lowercase), threaded with In-Reply-To/References.
+
+    reply_to_sender ignores the Reply-To and answers the single address of the From."""
     h = original_headers
     subject = h.get("subject", "")
     reply = EmailMessage()
-    reply["To"] = h.get("reply-to") or h.get("from", "")
+    if reply_to_sender:
+        to = single_sender_address(h.get("from", ""))
+        if to is None:
+            # Never fall back to the Reply-To: this draft may carry the client's history
+            raise ValueError("the From header doesn't have exactly one address")
+    else:
+        to = h.get("reply-to") or h.get("from", "")
+    reply["To"] = to
     reply["Subject"] = (
         subject if subject.lower().startswith("re:") else f"Re: {subject}"
     )
@@ -182,4 +197,17 @@ def build_reply_message(original_headers: dict[str, str], text: str) -> EmailMes
         )
         reply["References"] = references
     reply.set_content(text)
+    if reply_to_sender:
+        _require_only_recipient(reply.as_bytes(), to)
     return reply
+
+
+def _require_only_recipient(raw: bytes, address: str) -> None:
+    """Reads the written message back, as a mail server would, and fails unless the
+    only recipient is `address`: writing a header can change what it says."""
+    written = BytesParser(policy=policy.default).parsebytes(raw)
+    headers = written.get_all("To", [])
+    recipients = [a.addr_spec for header in headers for a in header.addresses]
+    if len(headers) != 1 or recipients != [address] or "Cc" in written or "Bcc" in written:
+        # No address in the message: it ends up in the server's log
+        raise ValueError("the written draft wouldn't go only to the sender")
