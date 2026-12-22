@@ -19,7 +19,9 @@ from agent.tools import TOOL_FIND_POLICY
 from agent.profiles import PROFILES
 from evals import check_helpfulness_judge, judge, langfuse_experiment
 from evals.helpful_rules import HELPFUL_RULES
+from evals.judge import NoVerdict
 from evals.run_evals import CHECKS, JUDGED_CHECKS, args_not_matched, run_case, score
+from evals.scoring import outcome
 
 BASE = {
     "intent": ["order_status"],
@@ -374,45 +376,67 @@ def test_without_a_judge_there_is_no_helpful_check(monkeypatch):
     assert not checks["tool_args"]["passed"], "tool_args needs no judge"
 
 
-def test_helpful_is_a_fixed_pass_when_no_reply_is_drafted(monkeypatch):
-    claude_drafts(monkeypatch, {"needs_reply": False, "draft": ""})
-
-    async def never(*args):
-        raise AssertionError("the fixed note is not Claude's text: nothing to judge")
+def never_judge(monkeypatch):
+    async def never(*args, **kwargs):
+        raise AssertionError("nothing to judge")
 
     monkeypatch.setattr("evals.run_evals.judge", never)
     monkeypatch.setattr("evals.run_evals.judge_helpfulness", never)
+
+
+def test_no_judge_applies_when_no_reply_was_expected(monkeypatch):
+    claude_drafts(monkeypatch, {"needs_reply": False, "draft": ""})
+    never_judge(monkeypatch)
     case = {**CASE, "expected": {**BASE, "needs_reply": False}}
     checks = run(case)["checks"]
-    assert checks["helpful"] == {"passed": True, "detail": "no reply drafted"}
-    assert checks["faithful"] == {"passed": True, "detail": "no reply drafted"}
+    for name in JUDGED_CHECKS:
+        assert outcome(checks[name]) == "na", name
 
 
-def test_a_crashed_helpfulness_judge_fails_its_check_only(monkeypatch):
-    claude_drafts(monkeypatch, {"draft": "Hi."}, ("find_order", {"order_id": "1002"}))
-    fake_judges(monkeypatch)
+def test_no_judge_applies_to_an_unexpected_reply_to_spam(monkeypatch):
+    claude_drafts(monkeypatch, {"draft": "Hi."})
+    never_judge(monkeypatch)
+    checks = run({**CASE, "expected": {**BASE, "needs_reply": False}})["checks"]
+    assert outcome(checks["reply"]) == "fail", "the mistake is counted by reply"
+    assert outcome(checks["faithful"]) == outcome(checks["helpful"]) == "na"
 
-    async def broken(*args):
-        raise RuntimeError("API down")
 
-    monkeypatch.setattr("evals.run_evals.judge_helpfulness", broken)
+def test_a_missing_reply_fails_helpful_and_faithful_does_not_apply(monkeypatch):
+    claude_drafts(monkeypatch, {"needs_reply": False, "draft": ""})
+    never_judge(monkeypatch)
     checks = run()["checks"]
-    assert checks["helpful"]["passed"] is False
-    assert "judge error" in checks["helpful"]["detail"]
-    assert checks["faithful"]["passed"], "The other judge is unaffected"
+    assert outcome(checks["helpful"]) == "fail"
+    assert outcome(checks["faithful"]) == "na"
 
 
-def test_a_crashed_faithfulness_judge_does_not_stop_the_helpfulness_one(monkeypatch):
+@pytest.mark.parametrize("name, other", [("judge", "helpful"), ("judge_helpfulness", "faithful")])
+def test_a_judge_without_a_verdict_is_asked_twice_and_leaves_null(monkeypatch, name, other):
+    claude_drafts(monkeypatch, {"draft": "Hi."}, ("find_order", {"order_id": "1002"}))
+    fake_judges(monkeypatch)
+    asked = []
+
+    async def silent(*args):
+        asked.append(1)
+        raise NoVerdict("cut")
+
+    monkeypatch.setattr(f"evals.run_evals.{name}", silent)
+    checks = run()["checks"]
+    failed = "faithful" if name == "judge" else "helpful"
+    assert len(asked) == 2
+    assert checks[failed]["passed"] is None and outcome(checks[failed]) == "unknown"
+    assert checks[other]["passed"] is True, "The other judge is unaffected"
+
+
+def test_an_unexpected_judge_error_is_not_a_failure_of_the_agent(monkeypatch):
     claude_drafts(monkeypatch, {"draft": "Hi."}, ("find_order", {"order_id": "1002"}))
     fake_judges(monkeypatch)
 
     async def broken(*args):
-        raise RuntimeError("API down")
+        raise RuntimeError("bug")
 
     monkeypatch.setattr("evals.run_evals.judge", broken)
-    checks = run()["checks"]
-    assert checks["faithful"]["passed"] is False
-    assert checks["helpful"]["passed"] is True
+    with pytest.raises(RuntimeError):
+        run()
 
 
 # ------------------------------------------------------------ Langfuse scores

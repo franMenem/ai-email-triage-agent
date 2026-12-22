@@ -125,8 +125,8 @@ def test_a_mistake_in_a_case_is_an_error_not_a_failed_query(monkeypatch):
     requests = claude(monkeypatch)
     case = json.loads(json.dumps(CASES[ANSWER]))
     del case["history"]["tasks"][0]["status"]
-    result = asyncio.run(run_evals._run_case(case, "fake-model", None))
-    assert "status" in result["error"]
+    with pytest.raises(KeyError, match="status"):
+        asyncio.run(run_evals._run_case(case, "fake-model", None))
     assert requests == []
 
 
@@ -322,11 +322,11 @@ def test_history_only_calibrates_those_cases_and_saves_them_apart(monkeypatch, t
     monkeypatch.setattr(check_helpfulness_judge, "EVALS_DIR", tmp_path)
     asked = []
 
-    async def faithful(email, calls, text, model):
+    async def faithful(email, calls, text, model, **context):
         asked.append("faithful")
         return {"faithful": True, "unsupported_claims": []}
 
-    async def helpful(email, calls, text, profile, model):
+    async def helpful(email, calls, text, profile, model, **context):
         asked.append("helpful")
         return {"helpful": True, "unaddressed_points": []}
 
@@ -339,5 +339,5 @@ def test_history_only_calibrates_those_cases_and_saves_them_apart(monkeypatch, t
         f"helpfulness_judge_check_all{suffix}.json",
         f"judge_check{suffix}.json",
     ]
-    assert asked.count("faithful") == (8 if history_only else 20)
-    assert asked.count("helpful") == (8 if history_only else 42)
+    assert asked.count("faithful") == (8 if history_only else 32)
+    assert asked.count("helpful") == (8 if history_only else 50)

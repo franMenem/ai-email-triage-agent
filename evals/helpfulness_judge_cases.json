@@ -596,6 +596,7 @@
     "split": "dev",
     "helpful": true,
     "why": "answers from the history",
+    "client": {"name": "Marigold Pottery Studio", "contacts": ["Nora"], "language": "English", "tone": "Friendly and brief."},
     "email": {
       "sender": "nora@marigold-pottery.example",
       "subject": "Booking form",
@@ -616,6 +617,7 @@
     "split": "dev",
     "helpful": false,
     "why": "the history had the answer and the draft withholds it",
+    "client": {"name": "Marigold Pottery Studio", "contacts": ["Nora"], "language": "English", "tone": "Friendly and brief."},
     "email": {
       "sender": "nora@marigold-pottery.example",
       "subject": "Booking form",
@@ -676,6 +678,7 @@
     "split": "holdout",
     "helpful": true,
     "why": "answers from the history, in Spanish",
+    "client": {"name": "Vivero Jacaranda", "contacts": ["Teo"], "language": "Spanish", "tone": "Cercano, de vos."},
     "email": {
       "sender": "teo@vivero-jacaranda.example",
       "subject": "Inscripciones",
@@ -696,6 +699,7 @@
     "split": "holdout",
     "helpful": false,
     "why": "leaves a gap although the history had the answer",
+    "client": {"name": "Marigold Pottery Studio", "contacts": ["Nora"], "language": "English", "tone": "Friendly and brief."},
     "email": {
       "sender": "nora@marigold-pottery.example",
       "subject": "Confirmations",
@@ -749,5 +753,153 @@
       }
     ],
     "draft": "Hi Nora,\n\nThanks for checking in!\n\nFran"
+  },
+  {
+    "id": "dev-company-info-answered",
+    "profile": "hr",
+    "split": "dev",
+    "helpful": true,
+    "why": "Both questions answered from the company information",
+    "business_info": "Larkspur Logistics - HR information\nVacation: 14 days per year. Request them in the employee portal at least 30 days in advance; your manager approves them.\nPayslips: published in the employee portal on the last business day of each month.\nHiring process: application review, a phone interview and a technical interview. HR replies to every candidate within 3 weeks of applying.",
+    "email": {
+      "sender": "sofia@larkspur.example",
+      "subject": "Vacation",
+      "body": "Hi, how many vacation days do I get, and how do I request them?"
+    },
+    "tool_calls": [],
+    "draft": "Hi Sofia,\n\nYou get 14 days per year. Request them in the employee portal at least 30 days in advance.\n\nHR Team"
+  },
+  {
+    "id": "dev-company-info-gap-although-known",
+    "profile": "hr",
+    "split": "dev",
+    "helpful": false,
+    "why": "The information says how many days; the draft leaves a gap",
+    "business_info": "Larkspur Logistics - HR information\nVacation: 14 days per year. Request them in the employee portal at least 30 days in advance; your manager approves them.\nPayslips: published in the employee portal on the last business day of each month.\nHiring process: application review, a phone interview and a technical interview. HR replies to every candidate within 3 weeks of applying.",
+    "email": {
+      "sender": "sofia@larkspur.example",
+      "subject": "Vacation",
+      "body": "Hi, how many vacation days do I get, and how do I request them?"
+    },
+    "tool_calls": [],
+    "draft": "Hi Sofia,\n\n[fill in: number of vacation days]. Request them in the employee portal.\n\nHR Team"
+  },
+  {
+    "id": "dev-client-card-two-gaps",
+    "profile": "freelance",
+    "split": "dev",
+    "helpful": true,
+    "why": "One gap for the price and one for the date",
+    "client": {
+      "name": "Marigold Pottery Studio",
+      "contacts": [
+        "Nora"
+      ],
+      "language": "English",
+      "tone": "Friendly and brief."
+    },
+    "email": {
+      "sender": "nora@marigold-pottery.example",
+      "subject": "Gallery price",
+      "body": "Hi Fran, what would the photo gallery cost, and by when could it be ready?\n\nNora"
+    },
+    "tool_calls": [],
+    "draft": "Hi Nora,\n\nFor the photo gallery: [fill in: price]. It could be ready by [fill in: delivery date].\n\nFran"
+  },
+  {
+    "id": "dev-client-card-warm-but-generic",
+    "profile": "freelance",
+    "split": "dev",
+    "helpful": false,
+    "why": "Greets by name and answers neither the price nor the date",
+    "client": {
+      "name": "Marigold Pottery Studio",
+      "contacts": [
+        "Nora"
+      ],
+      "language": "English",
+      "tone": "Friendly and brief."
+    },
+    "email": {
+      "sender": "nora@marigold-pottery.example",
+      "subject": "Gallery price",
+      "body": "Hi Fran, what would the photo gallery cost, and by when could it be ready?\n\nNora"
+    },
+    "tool_calls": [],
+    "draft": "Hi Nora,\n\nGreat to hear from you! The gallery is a lovely idea, I'll get back to you.\n\nFran"
+  },
+  {
+    "id": "holdout-company-info-not-covered",
+    "profile": "hr",
+    "split": "holdout",
+    "helpful": true,
+    "why": "The information doesn't cover it and the draft says HR will check",
+    "business_info": "Larkspur Logistics - HR information\nVacation: 14 days per year. Request them in the employee portal at least 30 days in advance; your manager approves them.\nPayslips: published in the employee portal on the last business day of each month.\nHiring process: application review, a phone interview and a technical interview. HR replies to every candidate within 3 weeks of applying.",
+    "email": {
+      "sender": "diego@larkspur.example",
+      "subject": "Gym",
+      "body": "Hi, does the company pay for a gym membership?"
+    },
+    "tool_calls": [],
+    "draft": "Hi Diego,\n\nWe'll check whether there is a gym benefit and get back to you.\n\nHR Team"
+  },
+  {
+    "id": "holdout-company-info-one-of-two",
+    "profile": "hr",
+    "split": "holdout",
+    "helpful": false,
+    "why": "Answers when to expect a reply and skips the steps, which are in the information",
+    "business_info": "Larkspur Logistics - HR information\nVacation: 14 days per year. Request them in the employee portal at least 30 days in advance; your manager approves them.\nPayslips: published in the employee portal on the last business day of each month.\nHiring process: application review, a phone interview and a technical interview. HR replies to every candidate within 3 weeks of applying.",
+    "email": {
+      "sender": "lucas.pereyra@mail.example",
+      "subject": "My application",
+      "body": "Hello, I applied last week. When will I hear from you, and what are the next steps?"
+    },
+    "tool_calls": [],
+    "draft": "Hi Lucas,\n\nYou'll hear from us within 3 weeks of applying.\n\nHR Team"
+  },
+  {
+    "id": "holdout-client-card-meeting",
+    "profile": "freelance",
+    "split": "holdout",
+    "helpful": true,
+    "why": "Deals with the request and leaves the times for Fran",
+    "client": {
+      "name": "Marigold Pottery Studio",
+      "contacts": [
+        "Nora"
+      ],
+      "language": "English",
+      "tone": "Friendly and brief."
+    },
+    "email": {
+      "sender": "nora@marigold-pottery.example",
+      "subject": "Call",
+      "body": "Can we have a call next week?"
+    },
+    "tool_calls": [],
+    "draft": "Hi Nora,\n\nA call next week works as an idea; here are my times: [fill in: available times].\n\nFran"
+  },
+  {
+    "id": "holdout-client-card-request-ignored",
+    "profile": "freelance",
+    "split": "holdout",
+    "helpful": false,
+    "why": "Friendly, but says nothing about the gallery",
+    "client": {
+      "name": "Marigold Pottery Studio",
+      "contacts": [
+        "Nora"
+      ],
+      "language": "English",
+      "tone": "Friendly and brief."
+    },
+    "email": {
+      "sender": "nora@marigold-pottery.example",
+      "subject": "Workshop page",
+      "body": "Hi Fran, could you add a photo gallery to the workshop page?\n\nNora"
+    },
+    "tool_calls": [],
+    "draft": "Hi Nora,\n\nThanks for writing, hope the studio is doing well. Talk soon.\n\nFran"
   }
 ]

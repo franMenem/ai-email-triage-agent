@@ -219,8 +219,9 @@ def test_the_judge_is_not_called_when_there_is_no_reply(monkeypatch):
     }
     result = asyncio.run(run_case(case, "m", asyncio.Semaphore(1), "judge-model"))
     assert result["checks"]["faithful"] == {
-        "passed": True,
-        "detail": "no reply drafted",
+        "applies": False,
+        "passed": None,
+        "detail": "no reply expected",
     }
     assert result["draft"]["needs_reply"] is False
 

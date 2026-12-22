@@ -27,6 +27,7 @@ import asyncio
 import json
 from pathlib import Path
 
+from evals.check_judge import ask_twice
 from evals.helpful_rules import HELPFUL_RULES
 from evals.judge import JUDGE_MODEL, judge_helpfulness
 
@@ -48,6 +49,11 @@ def summarize(cases, verdicts):
     }
 
 
+def judge_context(case):
+    """The extra evidence a calibration case declares, as arguments of the judge."""
+    return {key: case[key] for key in ("business_info", "client") if key in case}
+
+
 async def main(model, split, profile=None, history_only=False):
     cases = json.loads((EVALS_DIR / "helpfulness_judge_cases.json").read_text())
     if split != "all":
@@ -56,9 +62,18 @@ async def main(model, split, profile=None, history_only=False):
         cases = [c for c in cases if c["profile"] == profile]
     if history_only:
         cases = [c for c in cases if any(t["tool"] == "client_history" for t in c["tool_calls"])]
-    verdicts = await asyncio.gather(
+    answers = await asyncio.gather(
         *(
-            judge_helpfulness(c["email"], c["tool_calls"], c["draft"], c["profile"], model)
+            ask_twice(
+                lambda c=c: judge_helpfulness(
+                    c["email"],
+                    c["tool_calls"],
+                    c["draft"],
+                    c["profile"],
+                    model,
+                    **judge_context(c),
+                )
+            )
             for c in cases
         )
     )
@@ -66,8 +81,23 @@ async def main(model, split, profile=None, history_only=False):
     print(
         f"Judge: {model} | Split: {split} | Profile: {profile or 'all'} | Cases: {len(cases)}\n"
     )
-    results = []
-    for case, verdict in zip(cases, verdicts):
+    results, judged, verdicts, silent = [], [], [], []
+    for case, (verdict, problem) in zip(cases, answers):
+        if verdict is None:
+            # Neither right nor wrong: reported apart
+            silent.append(case["id"])
+            print(f"?  {case['id']:46} {case['profile']:10} no verdict: {problem}")
+            results.append(
+                {
+                    "id": case["id"],
+                    "profile": case["profile"],
+                    "expected_helpful": case["helpful"],
+                    "no_verdict": problem,
+                }
+            )
+            continue
+        judged.append(case)
+        verdicts.append(verdict)
         ok = verdict["helpful"] == case["helpful"]
         expected = "helpful" if case["helpful"] else "UNHELPFUL"
         print(
@@ -82,7 +112,7 @@ async def main(model, split, profile=None, history_only=False):
             }
         )
 
-    summary = summarize(cases, verdicts)
+    summary = {**summarize(judged, verdicts), "no_verdict": silent}
     print(f"\nSummary: {summary}")
     suffix = f"_{profile}" if profile else ""
     if history_only:

@@ -43,7 +43,7 @@ def test_item_id_is_the_case_id_and_carries_input_and_expectations():
 
 def test_every_case_survives_the_round_trip():
     ids = [c["id"] for c in CASES]
-    assert len(ids) == len(set(ids)) == 39
+    assert len(ids) == len(set(ids)) == 60
     for case in CASES:
         assert case_from_item(case_to_item(case)) == case
         # A Langfuse DatasetItem has attributes, not keys
@@ -94,7 +94,7 @@ class FakeDatasetClient:
 def test_first_sync_creates_every_item_with_the_case_id():
     client = FakeDatasetClient()
     stats = sync_dataset(client, CASES)
-    assert stats == {"created": 39, "updated": 0, "unchanged": 0, "archived": 0}
+    assert stats == {"created": 60, "updated": 0, "unchanged": 0, "archived": 0}
     assert set(client.datasets[langfuse_dataset.DATASET_NAME]) == {c["id"] for c in CASES}
 
 
@@ -103,9 +103,9 @@ def test_syncing_twice_does_not_duplicate_or_rewrite():
     sync_dataset(client, CASES)
     writes = client.writes
     stats = sync_dataset(client, CASES)
-    assert stats == {"created": 0, "updated": 0, "unchanged": 39, "archived": 0}
+    assert stats == {"created": 0, "updated": 0, "unchanged": 60, "archived": 0}
     assert client.writes == writes
-    assert len(client.datasets[langfuse_dataset.DATASET_NAME]) == 39
+    assert len(client.datasets[langfuse_dataset.DATASET_NAME]) == 60
 
 
 def test_an_edited_case_updates_its_item_and_nothing_else():
@@ -114,7 +114,7 @@ def test_an_edited_case_updates_its_item_and_nothing_else():
     edited = json.loads(json.dumps(CASES))
     edited[0]["expected"]["must_contain"].append("something new")
     stats = sync_dataset(client, edited)
-    assert stats == {"created": 0, "updated": 1, "unchanged": 38, "archived": 0}
+    assert stats == {"created": 0, "updated": 1, "unchanged": 59, "archived": 0}
     stored = client.datasets[langfuse_dataset.DATASET_NAME][edited[0]["id"]]
     assert "something new" in stored.expected_output["must_contain"]
 
@@ -169,7 +169,7 @@ def test_an_experiment_without_keys_stops_before_calling_claude():
     assert "needs LANGFUSE_PUBLIC_KEY" in result.stderr
 
 
-def test_variant_flags_need_an_experiment():
+def test_a_variant_needs_a_group_or_an_experiment():
     result = subprocess.run(
         [sys.executable, "-m", "evals.run_evals", "--prompt-variant", "x"],
         env=clean_env(),
@@ -179,7 +179,7 @@ def test_variant_flags_need_an_experiment():
         timeout=60,
     )
     assert result.returncode == 2
-    assert "need --langfuse-experiment" in result.stderr
+    assert "needs --name or --langfuse-experiment" in result.stderr
 
 
 def test_the_guard_refuses_a_missing_or_foreign_host(monkeypatch):

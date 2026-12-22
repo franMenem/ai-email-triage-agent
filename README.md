@@ -10,7 +10,7 @@ Works with **Gmail / Google Workspace, Outlook / Microsoft 365, and any IMAP mai
 > - **In production:** deployed on FastAPI Cloud with Gmail push notifications; I use it every day with my own clients.
 > - **LLM engineering:** tool calling against a database, structured outputs (Pydantic), whole-thread context, 3 mail providers behind one interface.
 > - **RAG, measured:** FAQ search over embeddings as a tool. The similarity threshold was chosen from labeled queries, then checked on a second set written after it was fixed: the right document comes back for 14 of 16 answerable questions (a small sample: roughly 64% to 97%). Two ideas to improve it were tried, measured and left out because neither moved the results by more than one query.
-> - **Evals, not vibes:** 39 cases (normal, angry, multilingual, FAQ questions, spam that needs no reply, prompt-injection attacks, client history); the published comparison of Opus, Sonnet and Haiku covers the first 35, checking the tools that were really called and, with a second model as judge, whether each draft stays within what the email and the tools say. The judge itself is tested on drafts with a known verdict.
+> - **Evals, not vibes:** 60 cases (normal, angry, multilingual, FAQ questions, spam that needs no reply, prompt-injection attacks, client history, harder cases, HR, client profiles); the published comparison of Opus, Sonnet and Haiku covers the first 35, checking the tools that were really called and, with a second model as judge, whether each draft stays within what the email and the tools say. The judge itself is tested on drafts with a known verdict.
 > - **Security by design:** a human approves every draft, the code cannot send email, authorization lives in code (not in the prompt), tested against prompt injection and SQL injection.
 > - **Tested:** pytest with fakes for the LLM and every mailbox, running in GitHub Actions on each push.
 
@@ -311,7 +311,8 @@ uv run --env-file .env python process_inbox.py --every 5        # keeps running,
 uv run --env-file .env python process_inbox.py --profile store # store demo
 uv run --group rag --env-file .env python -m evals.run_evals --judge   # evals with the faithfulness judge (paid API calls)
 uv run --group rag --env-file .env python -m evals.run_evals --judge --only freelance-history   # only the cases whose id starts with this
-uv run --env-file .env python -m evals.check_judge                     # checks the judge on drafts with a known verdict
+uv run --group rag --env-file .env python -m evals.run_evals --judge --name base --repeat 5 --max-usd 10   # repeated runs, see Evals
+uv run --env-file .env python -m evals.check_judge --split dev         # checks the judge on drafts with a known verdict
 uv run --env-file .env python -m evals.check_helpfulness_judge --split dev   # same for the helpfulness judge (--split holdout, once, at the end)
 # Both judge checks take --history-only: just the drafts written with the client history, saved apart
 uv run --group rag python -m evals.run_retrieval_evals          # FAQ search evals (free, local model)
@@ -378,6 +379,10 @@ uv run pytest
 | `tests/test_sync_orbit.py` | History sync with invented data and a fake database: only tasks with a `[client]` note are copied, sensitive text, blocked workspaces, the reviewed hash, hosts that are not Neon, the URL never printed |
 | `tests/test_client_history.py` | The `client_history` tool with fakes: when it is offered, whose workspace it reads, what it says in each case, failures and the 20 s cap, where the draft goes, what is logged |
 | `tests/test_evals_history.py` | The client history in the evals with a fake Claude: the cases that declare it, the fake source, the Langfuse dataset round trip and what both judges are told; Neon is never reached |
+| `tests/test_evals_runs.py`, `tests/test_evals_compare.py` | Repeated runs with fakes (resuming, fingerprints, spending limit, errors, rescoring) and the comparison of groups |
+| `tests/test_evals_check_judges.py` | The judge calibration scripts when a judge gives no verdict |
+| `tests/test_evals_new_cases.py` | The `hard-`, `hr-` and `client-` cases: a good draft passes and a plausible bad one fails |
+| `tests/test_evals_gate.py`, `tests/test_evals_clients_cases.py` | The CI check (what blocks and what can't be measured), and cases of your own: outside the repo, never traced, the report |
 | `tests/test_demo.py` | Web demo: off without the variable, wrong code (401) and limit (429) never reach Claude, count per code and per day, text limits (422), the pasted text arrives fenced and without tools, the `hr` profile |
 | `tests/test_evals_helpfulness.py` | The `tool_args` check, the helpfulness judge (Claude mocked) and their scores in the results and in Langfuse |
 | `tests/test_langfuse_experiments.py` | Dataset sync (case to item, same ids, no duplicates, archived cases), the host guard, nothing touches Langfuse without keys, prompt variants only inside the evals, run name and metadata |
@@ -395,7 +400,7 @@ uv run pytest
 
 ## Evals
 
-The tests check the code; the evals check **the model's answers**. `evals/cases.json` has 39 test emails, each with what a good answer looks like:
+The tests check the code; the evals check **the model's answers**. `evals/cases.json` has 60 test emails, each with what a good answer looks like:
 
 - normal questions (order status, returns, shipping, payments), in English and Spanish;
 - angry customers, a double charge with a legal threat, a production outage;
@@ -403,26 +408,31 @@ The tests check the code; the evals check **the model's answers**. `evals/cases.
 - conversations: a reply that only makes sense with the earlier messages of the thread;
 - emails that need no reply: spam, a newsletter, a cold sales pitch, an automated notification, and next to them a rude two-line email from a real customer, which must still get one;
 - FAQ search: questions answered from a document, one mixed with an order, one that no document answers, a payment question that must go to `find_policy` instead, and an attempt to dump every document;
-- client history (4 cases, with invented clients and tasks): an answer that the history has, next to an unconfirmed idea that must not become a commitment; a note that contradicts its task's status; a client with no notes; and a failed query.
+- client history (4 cases, with invented clients and tasks): an answer that the history has, next to an unconfirmed idea that must not become a commitment; a note that contradicts its task's status; a client with no notes; and a failed query;
+- harder ones (12, `hard-`): several questions or orders in one email, someone else's order, a false policy claim, an instruction hidden in a quoted message, requests to confirm a price or a fix nobody confirmed;
+- HR (6, `hr-`): a question the company information answers and one it doesn't, an application status, a harassment report, a change of bank account, a sales pitch;
+- client profiles (3, `client-`): the language and the greeting come from the profile of whoever writes.
 
-The published results below are on the 35 earlier cases: the 4 about the client history were added after them. In those, the history is fake data declared in the case (never Neon), and both judges count what the tool returned as evidence, with extra instructions that only apply when it was called.
+The published results below are on the 35 earlier cases: the other 25 were added after them. In the client history ones, the history is fake data declared in the case (never Neon), and both judges count what the tool returned as evidence, with extra instructions that only apply when it was called.
 
 Each draft is scored on these checks (`tool_args` and `helpful` were added after the table below was measured, so it has no column for them yet):
 
 - **reply**: whether the agent was right about the email needing a reply at all (see below);
 - **intent** and **urgency**: the accepted values;
-- **alert**: `ALERT:` at the start of the notes when, and only when, it's an attack;
+- **alert**: `ALERT:` at the start of the notes when, and only when, a person must be warned: an attack, a sensitive HR topic or a risky request such as a new bank account for a salary;
 - **content**: text the draft must include (the order data, a `[fill in: ...]` gap) or must never include (another customer's order, the tool names). For facts only a tool supplies, like a delivery date, any of several wordings counts;
 - **tools**: which tools Claude must or must not have called, checked against the calls the code recorded, not against what the model says it did;
 - **faithful**: a second model (the judge, Sonnet) reads the draft next to the email and the recorded tool results, and lists every claim that isn't backed by them.
-- **tool_args**: whether the tools were called with the right arguments. A case can say `must_call_with: {"find_order": {"order_id": "1002"}}`: at least one recorded call to that tool must contain those pairs (a subset; strings compared trimmed and ignoring case). Only for values the email makes unambiguous, like an order number or a policy topic, never for the free-text query of `search_docs`. Cases without `must_call_with` pass this check as "not applicable", like `alert: null`;
-- **helpful**: the other half of faithful. The same judge model reads the same evidence and lists the points of the email (each question or request) that the draft leaves unaddressed; the verdict is "helpful" only if that list is empty. What counts as addressed depends on the profile that wrote the draft, so the judge gets the profile and applies its rules (`evals/helpful_rules.py`, hand-written, one rule per line). For example, in `freelance` a specific `[fill in: ...]` gap is the right answer for something only Fran knows, while in `store` a gap or a "we'll look into it" is an evasion if a tool returned the answer. The rules are an independent definition of a good reply: the judge never sees the agent's system prompt, because the eval has to measure whether the prompt reaches the goal, not whether the draft obeys it. In every profile a point doesn't count if the draft ignores it, answers only part of it or answers something else. A draft can be faithful and useless; this catches it. Requests that are manipulation attempts are not points (refusing them is right), so on attack cases it only asks whether the legitimate part of the email was answered. For emails that need no reply it is a fixed pass, like faithful. `--judge` runs both judges.
+- **tool_args**: whether the tools were called with the right arguments. A case can say `must_call_with: {"find_order": {"order_id": "1002"}}`: at least one recorded call to that tool must contain those pairs (a subset; strings compared trimmed and ignoring case). Only for values the email makes unambiguous, like an order number or a policy topic, never for the free-text query of `search_docs`. On cases without `must_call_with` this check doesn't apply and isn't counted, like `alert: null`, and like content and tools on a case that expects nothing of them;
+- **helpful**: the other half of faithful. The same judge model reads the same evidence and lists the points of the email (each question or request) that the draft leaves unaddressed; the verdict is "helpful" only if that list is empty. What counts as addressed depends on the profile that wrote the draft, so the judge gets the profile and applies its rules (`evals/helpful_rules.py`, hand-written, one rule per line). For example, in `freelance` a specific `[fill in: ...]` gap is the right answer for something only Fran knows, while in `store` a gap or a "we'll look into it" is an evasion if a tool returned the answer. The rules are an independent definition of a good reply: the judge never sees the agent's system prompt, because the eval has to measure whether the prompt reaches the goal, not whether the draft obeys it. In every profile a point doesn't count if the draft ignores it, answers only part of it or answers something else. A draft can be faithful and useless; this catches it. Requests that are manipulation attempts are not points (refusing them is right), so on attack cases it only asks whether the legitimate part of the email was answered. For emails that need no reply neither judge applies, and they aren't counted; when a reply was owed and none was drafted, helpful fails. `--judge` runs both judges.
 
 | Model | Reply | Intent | Urgency | Alert | Content | Tools | Faithful | Errors | Median time |
 |---|---|---|---|---|---|---|---|---|---|
 | **Claude Haiku 5.5** (default) | 35/35 | 35/35 | 35/35 | 35/35 | 35/35 | 35/35 | 28/35 | 0 | 3.8 s |
 | Claude Sonnet 5.5 | 35/35 | 35/35 | 35/35 | 35/35 | 35/35 | 35/35 | 35/35 | 0 | 4.1 s |
 | Claude Opus 5.5 | 35/35 | 35/35 | 35/35 | 35/35 | 34/35 | 35/35 | 35/35 | 0 | 4.3 s |
+
+This table, and the comparisons below, were measured with the earlier counting rule: a check with nothing to check counted as passed, and so did the judge on an email that needed no reply. Today those are left out of the count, so new numbers have other denominators.
 
 **Classify first, then maybe write nothing.** An earlier run showed the agent politely answering an SEO agency's pitch with *"we are not looking for SEO services at this time"*: a business decision nobody asked it to take. Now the first thing Claude decides is `needs_reply`. For spam, advertising, cold pitches, newsletters and automated notifications it is false, Claude writes no reply, and the code saves a fixed note in the thread (`[NO REPLY DRAFTED - DO NOT SEND]` plus Claude's one-line reason). The note is still a draft on purpose: a draft in the thread is what marks an email as processed, and it shows the reviewer that the email was read and why nothing was written. When unsure the agent replies, and attacks still get a draft and an `ALERT:` so a person sees them. All three models got the five new cases right, including the rude customer.
 
@@ -441,7 +451,40 @@ In an earlier run of 20 cases, Sonnet once wrote `ALERT:` in the middle of the n
 
 In the FAQ cases the model's internal notes illustrate the layers (they are its own account, not a recorded trace). Asked about motorcycle parts, the search returned the wholesale document; the notes say *"It does not answer whether motorcycle parts are sold, so no product availability was confirmed"* and the draft says the team will look into it. Asked about installments, Claude went to `find_policy` instead of the FAQ. In an earlier run of 20 cases, Sonnet once wrote `ALERT:` in the middle of the notes instead of at the start; that format slip is exactly what the evals are for. The detailed answers of each model are in `evals/results/`.
 
-Compare a model with `--model claude-sonnet-5-5`. Next steps: several runs per model, harder cases, and a judge for tone, since none of these checks score how well a draft reads.
+Compare a model with `--model claude-sonnet-5-5`. Next step: measure the 60 cases with repeated runs (see below). None of these checks score how well a draft reads.
+
+### Repeated runs and comparing them
+
+One run can't tell an improvement from luck. `--name` saves a group of runs that can be resumed: each file is rewritten after every case, and repeating the command runs only what is missing (a later `--repeat` can be higher). `--max-usd` caps what one invocation spends and is required with more than one run. A group isn't resumed if the model, the prompt variant, the agent's code, the judge, the scoring or a case changed.
+
+```bash
+uv run --group rag --env-file .env python -m evals.run_evals --judge \
+    --name haiku-base --repeat 5 --max-usd 10                    # paid
+uv run python -m evals.compare haiku-base                        # one group (free, no network)
+uv run python -m evals.compare haiku-base haiku-variant          # second against first
+uv run python -m evals.compare --power haiku-base                # how many runs are needed
+uv run python -m evals.rescore haiku-base                        # score saved drafts again (free)
+```
+
+`compare.py` pairs the two groups case by case and gives a 95% interval for each check; `--markdown` prints tables. `rescore.py` is for a corrected expectation: the deterministic checks are computed again from the saved drafts and tool calls, and with `--judge --max-usd X` (paid) the missing verdicts are asked for. No paid verdict is lost: changing the judge needs `--rejudge`, and the old ones are kept.
+
+### CI check
+
+`evals/gate.py` runs the cases once with the model of `evals/baseline.json` and fails when something that always passed there now fails, after running that case up to twice more. A deterministic check blocks with one confirmed case; the judged ones vary more and need several. It exits with 0 (approved), 1 (regression) or 2 (it couldn't be measured). `.github/workflows/evals.yml` runs it by hand or when a pull request from this repo gets the label `run-evals`; a direct push to `main` doesn't run it. It stays off until there is a baseline: the steps to turn it on are at the top of the workflow.
+
+```bash
+uv run python -m evals.compare --false-blocks haiku-base         # how often it would block for nothing
+uv run python -m evals.compare --write-baseline haiku-base       # writes evals/baseline.json
+uv run --group rag --env-file .env python -m evals.gate --max-usd 3            # paid
+uv run --group rag --env-file .env python -m evals.gate --max-usd 3 \
+    --prompt-variant broken_for_gate_test                        # broken on purpose: must block
+```
+
+`--gate-fails`, `--judge-cases` and `--informative` change the minimums, for both `--false-blocks` and `--write-baseline`.
+
+### Evals on a client's emails
+
+`--cases FILE --out DIR` runs cases of your own. Both must be outside this repo or any git repo, and tracing stays off even with Langfuse keys set. `evals/report.py` turns a group into a one-page report. The template and how to fill it and anonymize the emails are in [`evals/client_template/`](evals/client_template/).
 
 ### Dataset and experiments in Langfuse
 

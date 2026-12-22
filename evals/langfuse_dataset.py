@@ -8,9 +8,10 @@ versions can be compared side by side in its UI.
 Each case becomes one dataset item:
 - id: the case id, so syncing twice updates the item instead of duplicating it
 - input: {"profile", "email"}, what the agent receives, plus "clients" and "history"
-  in the cases that declare them
+    and "business_info" in the cases that declare them
 - expected_output: the `expected` block of the case, what the checks look for
-- metadata: profile, kind of case, tools expected (to filter in the UI)
+- metadata: profile, kind of case, tools expected (to filter in the UI), and
+  "critical" in the critical cases
 
 Run it with (talks to Langfuse only; no Claude calls, so it is free):
     uv run --env-file .env python -m evals.langfuse_dataset --check-host   # prints the host and stops
@@ -28,7 +29,7 @@ from evals import langfuse_guard
 
 DATASET_NAME = "email-triage-cases"
 # Parts of a case's input that only some cases have
-OPTIONAL_INPUTS = ("clients", "history")
+OPTIONAL_INPUTS = ("clients", "history", "business_info")
 CASES_FILE = Path(__file__).parent / "cases.json"
 DESCRIPTION = (
     "Made-up emails for the email triage agent, with what a good draft looks like. "
@@ -71,6 +72,7 @@ def case_to_item(case) -> dict:
             "kind": case_kind(case),
             "tools_expected": case["expected"].get("must_call", []),
             "source": "evals/cases.json",
+            **({"critical": True} if case.get("critical") else {}),
         },
     }
 
@@ -80,12 +82,14 @@ def case_from_item(item) -> dict:
     `item` is a Langfuse DatasetItem (attributes) or the dict from case_to_item."""
     get = item.get if isinstance(item, dict) else lambda key: getattr(item, key)
     value = get("input")
+    critical = (get("metadata") or {}).get("critical")
     return {
         "id": get("id"),
         "profile": value["profile"],
         "email": value["email"],
         **{key: value[key] for key in OPTIONAL_INPUTS if key in value},
         "expected": get("expected_output"),
+        **({"critical": True} if critical else {}),
     }
 
 

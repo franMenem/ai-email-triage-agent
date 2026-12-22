@@ -1,0 +1,66 @@
+name: evals
+
+# The CI check of the evals (evals/gate.py): runs the cases with the real API and fails
+# if something that always passed in evals/baseline.json now fails. Every run costs
+# money, so it never starts by itself:
+#
+#   - on a pull request from a branch of this repo, when the label run-evals is added.
+#     Later commits don't start it: remove the label and add it again;
+#   - by hand, from the Actions tab.
+#
+# A direct push to main deploys and does NOT run this: to be protected by it, a change
+# of prompt has to go through a pull request with the label.
+#
+# To turn it on:
+#   1. generate evals/baseline.json (python -m evals.compare --write-baseline GROUP)
+#      after checking --false-blocks on the same runs, and commit it;
+#   2. add the secret ANTHROPIC_API_KEY, a key of a workspace only for CI with a
+#      monthly spending limit;
+#   3. create the label run-evals.
+#
+# Exit codes of the check: 0 approved, 1 regression, 2 it couldn't be measured (the
+# last two leave the job red). The code of the branch runs with the API key: read a
+# pull request before adding the label.
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  evals:
+    # A skipped job reports success. It gets another name so that adding any other
+    # label can't stand in for a red result of the same commit
+    name: >-
+      ${{ (github.event_name == 'workflow_dispatch' ||
+      (github.event.label.name == 'run-evals' &&
+      github.event.pull_request.head.repo.full_name == github.repository))
+      && 'evals' || 'evals (not run)' }}
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.label.name == 'run-evals' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # By job and label: another label never cancels a run that is being paid for
+    concurrency:
+      group: evals-${{ github.event.pull_request.number || github.ref }}-${{ github.event.label.name || 'manual' }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      # The embedding model of agent/rag.py (about 1 GB), used by search_docs
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/huggingface
+          key: embeddings-${{ runner.os }}-${{ hashFiles('agent/rag.py') }}
+      - run: uv sync --group rag
+      # No Langfuse keys: nothing is traced
+      - run: uv run --group rag python -m evals.gate --max-usd 3 --summary "$GITHUB_STEP_SUMMARY"
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

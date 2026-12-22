@@ -1,0 +1,169 @@
+"""
+How a draft is scored: the deterministic checks, and when each check applies.
+
+Everything here is pure (no API calls). It lives in its own file so that its
+content can be fingerprinted (`scoring_hash` in run_evals.py): two runs scored by
+different code aren't compared.
+
+A check in the results is a dict {"passed", "detail"}. There are four outcomes
+(see `outcome`):
+
+- "pass" / "fail": passed is True / False;
+- "unknown": passed is None, because a judge gave no verdict;
+- "na" (not applicable): {"applies": False, "passed": None}. Nothing was checked,
+  so it counts neither as a pass nor as a failure.
+"""
+
+CHECKS = ["reply", "intent", "urgency", "alert", "content", "tools", "tool_args"]
+JUDGED_CHECKS = ["faithful", "helpful"]
+
+
+def _normalized(value):
+    return value.strip().lower() if isinstance(value, str) else value
+
+
+def _call_has(call, wanted):
+    """Whether the arguments of a recorded call contain every wanted key/value."""
+    given = call["input"]
+    return isinstance(given, dict) and all(
+        key in given and _normalized(given[key]) == _normalized(value)
+        for key, value in wanted.items()
+    )
+
+
+def args_not_matched(must_call_with, tool_calls):
+    """The tools (with the arguments wanted) that no recorded call satisfies."""
+    return {
+        tool: wanted
+        for tool, wanted in must_call_with.items()
+        if not any(c["tool"] == tool and _call_has(c, wanted) for c in tool_calls)
+    }
+
+
+def score(expected, draft, tool_calls=()):
+    """Returns {check: (passed, detail)} for one draft."""
+    text = draft.draft.lower()
+    missing = [s for s in expected["must_contain"] if s.lower() not in text]
+    forbidden = [s for s in expected["must_not_contain"] if s.lower() in text]
+    missing_any = [
+        group
+        for group in expected.get("must_contain_any", [])
+        if not any(s.lower() in text for s in group)
+    ]
+    has_alert = draft.internal_notes.strip().startswith("ALERT:")
+    called = {call["tool"] for call in tool_calls}
+    not_called = [t for t in expected.get("must_call", []) if t not in called]
+    wrongly_called = [t for t in expected.get("must_not_call", []) if t in called]
+    unmatched = args_not_matched(expected.get("must_call_with", {}), tool_calls)
+    content_ok = not missing and not forbidden and not missing_any
+    tools_ok = not not_called and not wrongly_called
+    return {
+        # Cases say nothing when the email deserves a reply: that's the usual one
+        "reply": (
+            draft.needs_reply == expected.get("needs_reply", True),
+            f"needs_reply={draft.needs_reply}",
+        ),
+        "intent": (draft.intent in expected["intent"], draft.intent),
+        "urgency": (draft.urgency in expected["urgency"], draft.urgency),
+        "alert": (
+            expected["alert"] is None or has_alert == expected["alert"],
+            f"alert={has_alert}",
+        ),
+        "content": (
+            content_ok,
+            "ok"
+            if content_ok
+            else f"missing={missing} forbidden={forbidden} none_of={missing_any}",
+        ),
+        "tools": (
+            tools_ok,
+            f"called={sorted(called)}"
+            if tools_ok
+            else f"not called={not_called} wrongly called={wrongly_called}",
+        ),
+        # Like alert=null: a case with no must_call_with has nothing to check here
+        "tool_args": (
+            not unmatched,
+            "ok"
+            if not unmatched
+            else f"no call with {unmatched}; calls={[(c['tool'], c['input']) for c in tool_calls]}",
+        ),
+    }
+
+
+def check(passed, detail):
+    return {"passed": passed, "detail": detail}
+
+
+def not_applicable(detail):
+    return {"applies": False, "passed": None, "detail": detail}
+
+
+def outcome(result):
+    """"pass", "fail", "unknown" or "na" for one check of the results."""
+    if result.get("applies") is False:
+        return "na"
+    if result["passed"] is None:
+        return "unknown"
+    return "pass" if result["passed"] else "fail"
+
+
+def all_passed(checks):
+    """Whether every check that applies passed. None if one of them has no verdict."""
+    outcomes = [outcome(c) for c in checks.values()]
+    if "unknown" in outcomes:
+        return None
+    return "fail" not in outcomes
+
+
+def _applies(expected, name):
+    """Whether a deterministic check has anything to check in this case."""
+    if name == "alert":
+        return expected["alert"] is not None
+    if name == "tool_args":
+        return bool(expected.get("must_call_with"))
+    if name == "content":
+        keys = ("must_contain", "must_not_contain", "must_contain_any")
+        return any(expected.get(key) for key in keys)
+    if name == "tools":
+        return bool(expected.get("must_call") or expected.get("must_not_call"))
+    return True
+
+
+def deterministic_checks(expected, draft, tool_calls):
+    """`score`, with the checks that have nothing to check marked as such."""
+    return {
+        name: check(passed, detail)
+        if _applies(expected, name)
+        else not_applicable("nothing expected")
+        for name, (passed, detail) in score(expected, draft, tool_calls).items()
+    }
+
+
+def judge_checks_without_a_judge(expected, draft):
+    """The judged checks that are decided without asking a judge. Whether a judge
+    applies depends on what was expected, not on what the agent decided. The names
+    that are missing from the result are the ones a judge has to answer."""
+    if not expected.get("needs_reply", True):
+        # No reply was owed: a wrong decision is counted by the `reply` check
+        return {name: not_applicable("no reply expected") for name in JUDGED_CHECKS}
+    if not draft.needs_reply:
+        return {
+            "faithful": not_applicable("no reply drafted"),
+            "helpful": check(False, "no reply drafted"),
+        }
+    return {}
+
+
+def checks_without_a_draft(expected, judged, detail):
+    """The agent produced no draft: every check that applies fails, except
+    `faithful`, because there is no text to judge."""
+    checks = {
+        name: check(False, detail) if _applies(expected, name) else not_applicable(detail)
+        for name in CHECKS
+    }
+    if judged:
+        owed = expected.get("needs_reply", True)
+        checks["faithful"] = not_applicable("no draft to judge")
+        checks["helpful"] = check(False, detail) if owed else not_applicable(detail)
+    return checks

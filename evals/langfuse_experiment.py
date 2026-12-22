@@ -15,6 +15,7 @@ import subprocess
 from pathlib import Path
 
 from evals.langfuse_dataset import DATASET_NAME, case_from_item, out_of_sync
+from evals.scoring import outcome
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -74,7 +75,13 @@ def make_evaluators():
                     comment=output["error"],
                 )
             ]
-        checks = output["checks"]
+        # A check that doesn't apply or has no verdict is neither a pass nor a
+        # failure: no score for it
+        checks = {
+            name: check
+            for name, check in output["checks"].items()
+            if outcome(check) in ("pass", "fail")
+        }
         scores = [
             Evaluation(
                 name=f"{name}_ok",
