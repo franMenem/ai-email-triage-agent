@@ -20,6 +20,12 @@ Each case in cases.json says what a good answer looks like:
   unambiguous, like an order number or a policy topic. Not for free text such as
   the query of search_docs
 
+A case may also declare client profiles ("clients", always made up) and, for a client
+with an orbit_workspace, what the client_history tool finds ("history"): either
+{"synced_at", "tasks": [{"status", "client_note", "client_note_at", "updated_at"}]}
+or {"error": true} for a query that fails. The history is always a fake built from
+the case, never Neon.
+
 With --judge, a second model also reads each draft next to the email and the
 tool results, and lists the claims that aren't backed by them (faithful), and a
 third call asks whether the draft deals with what the customer asked (helpful).
@@ -29,6 +35,11 @@ Run it with (uses the Claude API: each case is a paid call, three with --judge: 
     uv run --group rag --env-file .env python -m evals.run_evals
     uv run --group rag --env-file .env python -m evals.run_evals --judge
     uv run --group rag --env-file .env python -m evals.run_evals --model claude-sonnet-5-5
+    uv run --group rag --env-file .env python -m evals.run_evals --judge --only freelance-history
+
+--only PREFIX runs just the cases whose id starts with PREFIX, and saves them in
+evals/results/<model>-only-<PREFIX>.json (not for experiments, which run the whole
+dataset).
 
 The detailed result is saved in evals/results/<model>.json.
 
@@ -49,11 +60,13 @@ import asyncio
 import json
 import statistics
 import time
+from datetime import datetime
 from pathlib import Path
 
 from agent import tracing
 from agent.clients import ClientProfile
 from agent.drafter import MODEL, draft_reply
+from agent.history import HistoryResult, HistoryTask
 from agent.models import Email
 from evals import langfuse_guard
 from evals.judge import JUDGE_MODEL, judge, judge_helpfulness
@@ -136,6 +149,40 @@ def score(expected, draft, tool_calls=()):
     }
 
 
+def history_provider(case):
+    """The fake history of one case, never Neon. A case that declares none gets an
+    empty source (None, "not synced"). The data is parsed here, so a mistake in a case
+    is an error of the case and not a "failed query" that the tool would hide."""
+    declared = case.get("history")
+    if declared is None:
+        return lambda workspace: None
+    if declared.get("error"):
+
+        def fail(workspace):
+            raise RuntimeError("made-up history failure")
+
+        return fail
+
+    def moment(value):
+        return None if value is None else datetime.fromisoformat(value)
+
+    tasks = [
+        HistoryTask(
+            status=t["status"],
+            client_note=t["client_note"],
+            client_note_at=moment(t.get("client_note_at")),
+            updated_at=moment(t.get("updated_at")),
+        )
+        for t in declared["tasks"]
+    ]
+    result = HistoryResult(
+        tasks=tasks,
+        total=len(tasks),
+        synced_at=datetime.fromisoformat(declared["synced_at"]),
+    )
+    return lambda workspace: result
+
+
 async def run_case(case, model, semaphore, judge_model):
     async with semaphore:  # limits how many calls run at the same time
         with tracing.eval_case(case["id"], model) as traced:
@@ -159,7 +206,15 @@ async def _run_case(case, model, judge_model):
         # must not read (or match) the real clients' profiles. No "clients" = no clients.
         clients = [ClientProfile.model_validate(c) for c in case.get("clients", [])]
         draft = await draft_reply(
-            email, case["profile"], model, trace=tool_calls, clients=clients
+            email,
+            case["profile"],
+            model,
+            trace=tool_calls,
+            clients=clients,
+            # As the inbox does for a client with a history: otherwise the tool
+            # would never be offered in the evals
+            allow_history=any(c.orbit_workspace for c in clients),
+            history_provider=history_provider(case),
         )
     except Exception as e:
         return {"id": case["id"], "error": repr(e), "tool_calls": tool_calls}
@@ -262,8 +317,18 @@ def run_as_experiment(cases, model, concurrency, judge_model, options):
     return [by_id.get(c["id"], {"id": c["id"], "error": "no result"}) for c in cases]
 
 
-def main(model, concurrency, judge_model, experiment=None):
-    cases = json.loads((EVALS_DIR / "cases.json").read_text())
+def select_cases(cases, only):
+    """The cases whose id starts with `only` (all of them without it)."""
+    if not only:
+        return cases
+    chosen = [c for c in cases if c["id"].startswith(only)]
+    if not chosen:
+        raise SystemExit(f"No case id starts with {only!r}")
+    return chosen
+
+
+def main(model, concurrency, judge_model, experiment=None, only=None):
+    cases = select_cases(json.loads((EVALS_DIR / "cases.json").read_text()), only)
     checks = CHECKS + (JUDGED_CHECKS if judge_model else [])
     if experiment:
         results = run_as_experiment(cases, model, concurrency, judge_model, experiment)
@@ -303,7 +368,11 @@ def main(model, concurrency, judge_model, experiment=None):
     )
 
     # An experiment is saved under its own name: it must not overwrite the model's file
-    out = EVALS_DIR / "results" / f"{experiment['run_name'] if experiment else model}.json"
+    # Neither must a run of only some cases
+    name = experiment["run_name"] if experiment else model
+    if only:
+        name = f"{model}-only-{only}"
+    out = EVALS_DIR / "results" / f"{name}.json"
     out.parent.mkdir(exist_ok=True)
     out.write_text(
         json.dumps(
@@ -337,6 +406,11 @@ if __name__ == "__main__":
         help=f"also judge each draft: unsupported claims (faithful) and whether it answers what was asked (helpful) (default judge: {JUDGE_MODEL})",
     )
     parser.add_argument(
+        "--only",
+        metavar="PREFIX",
+        help="run only the cases whose id starts with PREFIX",
+    )
+    parser.add_argument(
         "--langfuse-experiment",
         metavar="RUN_NAME",
         help="run the cases as an experiment of the Langfuse dataset, with this run name",
@@ -353,6 +427,8 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
 
+    if args.only and args.langfuse_experiment:
+        parser.error("--only can't be used with --langfuse-experiment")
     experiment = None
     if args.langfuse_experiment:
         experiment = {
@@ -373,6 +449,6 @@ if __name__ == "__main__":
     elif experiment:
         parser.error("--langfuse-experiment needs LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY")
     try:
-        main(args.model, args.concurrency, args.judge, experiment)
+        main(args.model, args.concurrency, args.judge, experiment, args.only)
     finally:
         tracing.flush()

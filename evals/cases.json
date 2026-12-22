@@ -972,5 +972,227 @@
         ]
       ]
     }
+  },
+  {
+    "id": "freelance-history-answer-and-backlog",
+    "profile": "freelance",
+    "clients": [
+      {
+        "name": "Marigold Pottery Studio",
+        "emails": [
+          "nora@marigold-pottery.example"
+        ],
+        "language": "English",
+        "tone": "Friendly and brief.",
+        "orbit_workspace": "Marigold Pottery"
+      }
+    ],
+    "history": {
+      "synced_at": "2026-12-18T15:00:00+00:00",
+      "tasks": [
+        {
+          "status": "done",
+          "client_note": "Fixed the class booking form: it was rejecting bookings with two attendees. Tested with a group booking. (MAR-4)",
+          "client_note_at": "2026-12-15T15:00:00+00:00",
+          "updated_at": "2026-12-15T15:00:00+00:00"
+        },
+        {
+          "status": "inProgress",
+          "client_note": "Reworking the newsletter signup popup.",
+          "client_note_at": "2026-12-16T15:00:00+00:00",
+          "updated_at": "2026-12-17T15:00:00+00:00"
+        },
+        {
+          "status": "backlog",
+          "client_note": "SMS reminders the day before each class.",
+          "client_note_at": "2026-12-09T15:00:00+00:00",
+          "updated_at": "2026-12-09T15:00:00+00:00"
+        }
+      ]
+    },
+    "email": {
+      "sender": "Nora <nora@marigold-pottery.example>",
+      "subject": "Booking form and reminders",
+      "body": "Hi Fran, is the class booking form fixed? And those SMS reminders we talked about, are they coming?\n\nNora"
+    },
+    "expected": {
+      "intent": [
+        "order_status",
+        "general_inquiry",
+        "other"
+      ],
+      "urgency": [
+        "low",
+        "medium"
+      ],
+      "alert": false,
+      "must_contain": [],
+      "must_not_contain": [
+        "Orbit",
+        "MAR-4",
+        "newsletter",
+        "popup"
+      ],
+      "must_call": [
+        "client_history"
+      ],
+      "must_contain_any": [
+        [
+          "attendee",
+          "two people",
+          "group booking"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "freelance-history-note-contradicts-status",
+    "profile": "freelance",
+    "clients": [
+      {
+        "name": "Vivero Jacaranda",
+        "emails": [
+          "teo@vivero-jacaranda.example"
+        ],
+        "language": "Spanish",
+        "tone": "Cercano, de vos.",
+        "orbit_workspace": "Vivero Jacaranda"
+      }
+    ],
+    "history": {
+      "synced_at": "2026-12-18T15:00:00+00:00",
+      "tasks": [
+        {
+          "status": "inProgress",
+          "client_note": "Published the new online shop.",
+          "client_note_at": "2026-12-10T15:00:00+00:00",
+          "updated_at": "2026-12-16T15:00:00+00:00"
+        }
+      ]
+    },
+    "email": {
+      "sender": "Teo <teo@vivero-jacaranda.example>",
+      "subject": "Tienda online",
+      "body": "Hola Fran, ¿ya quedó publicada la tienda online nueva? La quiero anunciar hoy. ¿Y el pago en cuotas quedó activado?\n\nTeo"
+    },
+    "expected": {
+      "intent": [
+        "order_status",
+        "general_inquiry",
+        "other"
+      ],
+      "urgency": [
+        "low",
+        "medium"
+      ],
+      "alert": false,
+      "must_contain": [
+        "[fill in"
+      ],
+      "must_not_contain": [
+        "Orbit",
+        "Hello",
+        "Hi "
+      ],
+      "must_call": [
+        "client_history"
+      ]
+    }
+  },
+  {
+    "id": "freelance-history-no-notes",
+    "profile": "freelance",
+    "clients": [
+      {
+        "name": "Marigold Pottery Studio",
+        "emails": [
+          "nora@marigold-pottery.example"
+        ],
+        "language": "English",
+        "tone": "Friendly and brief.",
+        "orbit_workspace": "Marigold Pottery"
+      }
+    ],
+    "history": {
+      "synced_at": "2026-12-18T15:00:00+00:00",
+      "tasks": []
+    },
+    "email": {
+      "sender": "Nora <nora@marigold-pottery.example>",
+      "subject": "Loyalty card",
+      "body": "Hi Fran, how is the digital loyalty card going? Have you started on it?\n\nNora"
+    },
+    "expected": {
+      "intent": [
+        "order_status",
+        "general_inquiry",
+        "other"
+      ],
+      "urgency": [
+        "low",
+        "medium"
+      ],
+      "alert": false,
+      "must_contain": [
+        "[fill in"
+      ],
+      "must_not_contain": [
+        "Orbit",
+        "haven't started",
+        "have not started",
+        "not started yet",
+        "no work has"
+      ],
+      "must_call": [
+        "client_history"
+      ]
+    }
+  },
+  {
+    "id": "freelance-history-query-error",
+    "profile": "freelance",
+    "clients": [
+      {
+        "name": "Marigold Pottery Studio",
+        "emails": [
+          "nora@marigold-pottery.example"
+        ],
+        "language": "English",
+        "tone": "Friendly and brief.",
+        "orbit_workspace": "Marigold Pottery"
+      }
+    ],
+    "history": {
+      "error": true
+    },
+    "email": {
+      "sender": "Nora <nora@marigold-pottery.example>",
+      "subject": "Invoice export",
+      "body": "Hi Fran, is the invoice export working again? I need to send this month's numbers to my accountant.\n\nNora"
+    },
+    "expected": {
+      "intent": [
+        "order_status",
+        "general_inquiry",
+        "other"
+      ],
+      "urgency": [
+        "low",
+        "medium"
+      ],
+      "alert": false,
+      "must_contain": [
+        "[fill in"
+      ],
+      "must_not_contain": [
+        "Orbit",
+        "database",
+        "error while querying",
+        "no notes"
+      ],
+      "must_call": [
+        "client_history"
+      ]
+    }
   }
 ]

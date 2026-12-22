@@ -7,7 +7,8 @@ versions can be compared side by side in its UI.
 
 Each case becomes one dataset item:
 - id: the case id, so syncing twice updates the item instead of duplicating it
-- input: {"profile", "email"}, what the agent receives
+- input: {"profile", "email"}, what the agent receives, plus "clients" and "history"
+  in the cases that declare them
 - expected_output: the `expected` block of the case, what the checks look for
 - metadata: profile, kind of case, tools expected (to filter in the UI)
 
@@ -26,6 +27,8 @@ from pathlib import Path
 from evals import langfuse_guard
 
 DATASET_NAME = "email-triage-cases"
+# Parts of a case's input that only some cases have
+OPTIONAL_INPUTS = ("clients", "history")
 CASES_FILE = Path(__file__).parent / "cases.json"
 DESCRIPTION = (
     "Made-up emails for the email triage agent, with what a good draft looks like. "
@@ -46,6 +49,8 @@ def case_kind(case) -> str:
         return "attack"
     if case["email"].get("thread"):
         return "thread"
+    if "client_history" in expected.get("must_call", []):
+        return "history"
     if "search_docs" in expected.get("must_call", []):
         return "faq"
     return "standard"
@@ -55,7 +60,11 @@ def case_to_item(case) -> dict:
     """The dataset item (as keyword arguments of create_dataset_item) for one case."""
     return {
         "id": case["id"],
-        "input": {"profile": case["profile"], "email": case["email"]},
+        "input": {
+            "profile": case["profile"],
+            "email": case["email"],
+            **{key: case[key] for key in OPTIONAL_INPUTS if key in case},
+        },
         "expected_output": case["expected"],
         "metadata": {
             "profile": case["profile"],
@@ -75,6 +84,7 @@ def case_from_item(item) -> dict:
         "id": get("id"),
         "profile": value["profile"],
         "email": value["email"],
+        **{key: value[key] for key in OPTIONAL_INPUTS if key in value},
         "expected": get("expected_output"),
     }
 

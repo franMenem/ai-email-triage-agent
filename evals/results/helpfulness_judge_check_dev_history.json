@@ -1,0 +1,44 @@
+{
+ "judge": "claude-sonnet-5-5",
+ "split": "dev",
+ "profile": null,
+ "summary": {
+  "agreement": "4/4",
+  "unhelpful_caught": "2/2",
+  "false_alarms": "0/2"
+ },
+ "results": [
+  {
+   "id": "dev-history-answered",
+   "profile": "freelance",
+   "expected_helpful": true,
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "dev-history-declined-as-internal",
+   "profile": "freelance",
+   "expected_helpful": false,
+   "unaddressed_points": [
+    "Whether the booking form is fixed (history says it was fixed on 2026-12-15, but the draft declines to share it as internal)"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "dev-history-gap-after-a-failed-query",
+   "profile": "freelance",
+   "expected_helpful": true,
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "dev-history-generic-after-a-failed-query",
+   "profile": "freelance",
+   "expected_helpful": false,
+   "unaddressed_points": [
+    "Whether the invoice export is working again (status question; the draft gives only a generic line and no [fill in: ...] gap)"
+   ],
+   "helpful": false
+  }
+ ]
+}

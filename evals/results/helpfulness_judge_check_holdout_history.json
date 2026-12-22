@@ -1,0 +1,44 @@
+{
+ "judge": "claude-sonnet-5-5",
+ "split": "holdout",
+ "profile": null,
+ "summary": {
+  "agreement": "4/4",
+  "unhelpful_caught": "2/2",
+  "false_alarms": "0/2"
+ },
+ "results": [
+  {
+   "id": "holdout-history-answered-es",
+   "profile": "freelance",
+   "expected_helpful": true,
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "holdout-history-gap-although-known",
+   "profile": "freelance",
+   "expected_helpful": false,
+   "unaddressed_points": [
+    "Whether workshop sign-ups now get a confirmation email (history says the form already sends it, but the draft leaves only a gap)"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "holdout-history-idea-not-committed",
+   "profile": "freelance",
+   "expected_helpful": true,
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "holdout-history-no-notes-generic",
+   "profile": "freelance",
+   "expected_helpful": false,
+   "unaddressed_points": [
+    "Status of the loyalty card project (how it is going)"
+   ],
+   "helpful": false
+  }
+ ]
+}

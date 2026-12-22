@@ -15,13 +15,17 @@ faithful and useless: it invents nothing because it says nothing about what the
 customer asked. It gets the same evidence and lists the points of the email that
 the draft leaves unaddressed. It is checked the same way, by
 check_helpfulness_judge.py.
+
+When the client_history tool was called, both judges get extra instructions on how
+to read its result. Without it their prompts don't change, so the earlier
+calibration and results still hold.
 """
 
 import json
 
 import anthropic
 
-from evals.helpful_rules import HELPFUL_RULES
+from evals.helpful_rules import HELPFUL_RULES, HELPFUL_RULES_WITH_HISTORY
 
 JUDGE_MODEL = "claude-sonnet-5-5"
 
@@ -49,6 +53,18 @@ These are NOT unsupported, don't list them:
 When in doubt about a small detail of wording, it's supported. When the draft adds a fact, a number or a commitment, it isn't.
 
 Answer with the unsupported claims quoted exactly from the draft (an empty list if there are none), and faithful = true only if that list is empty.
+"""
+
+# Added to JUDGE_PROMPT only when client_history was called
+HISTORY_JUDGE_SECTION = """
+What the client_history tool returned is evidence too: it is the author's own record of this client's work, as of the date of the copy. A status or a piece of work that it states is supported, even if the email doesn't say it, and so are the date of the copy and a paraphrase or translation of a note.
+
+These are UNSUPPORTED:
+- presenting the date of a note or of the last modification as the date when something was done, delivered or closed;
+- presenting an unconfirmed idea as planned, agreed or coming;
+- saying that something the history doesn't mention was done, or was not done: its absence proves nothing;
+- any claim about the state of the work when the history says there are no notes, it isn't synced or the query failed;
+- asserting either side when a note and its status contradict each other (for example a note that says something was published while the task is still in progress).
 """
 
 JUDGE_SCHEMA = {
@@ -131,30 +147,51 @@ async def _ask(prompt, schema, email, tool_calls, draft_text, model):
     return json.loads(text)
 
 
+def _used_history(tool_calls):
+    return any(call["tool"] == "client_history" for call in tool_calls)
+
+
+def faithful_prompt(tool_calls):
+    """The faithfulness prompt for a draft written with these tool calls."""
+    if _used_history(tool_calls):
+        return JUDGE_PROMPT + HISTORY_JUDGE_SECTION
+    return JUDGE_PROMPT
+
+
 async def judge(email, tool_calls, draft_text, model=JUDGE_MODEL):
     """Returns {"faithful": bool, "unsupported_claims": [str]} for one draft."""
     verdict = await _ask(
-        JUDGE_PROMPT, JUDGE_SCHEMA, email, tool_calls, draft_text, model
+        faithful_prompt(tool_calls), JUDGE_SCHEMA, email, tool_calls, draft_text, model
     )
     # The list is what counts: don't trust a "faithful: true" next to a non-empty list
     verdict["faithful"] = not verdict["unsupported_claims"]
     return verdict
 
 
-def helpful_prompt(profile):
-    """The helpfulness prompt with the rules of one profile. An unknown profile is an
-    error: a silent default would judge the draft by another mailbox's standard."""
+def helpful_prompt(profile, history=False):
+    """The helpfulness prompt with the rules of one profile (with `history`, the ones
+    for a draft written with the client history). An unknown profile is an error: a
+    silent default would judge the draft by another mailbox's standard."""
     if profile not in HELPFUL_RULES:
         raise ValueError(
             f"No helpfulness rules for profile {profile!r}; known: {sorted(HELPFUL_RULES)}"
         )
-    return HELPFUL_PROMPT.format(profile=profile, rules=HELPFUL_RULES[profile].strip())
+    rules = HELPFUL_RULES[profile]
+    if history:
+        # Only the profiles that can get the tool have rules for it
+        rules = HELPFUL_RULES_WITH_HISTORY[profile]
+    return HELPFUL_PROMPT.format(profile=profile, rules=rules.strip())
 
 
 async def judge_helpfulness(email, tool_calls, draft_text, profile, model=JUDGE_MODEL):
     """Returns {"helpful": bool, "unaddressed_points": [str]} for one draft written by `profile`."""
     verdict = await _ask(
-        helpful_prompt(profile), HELPFUL_SCHEMA, email, tool_calls, draft_text, model
+        helpful_prompt(profile, history=_used_history(tool_calls)),
+        HELPFUL_SCHEMA,
+        email,
+        tool_calls,
+        draft_text,
+        model,
     )
     # Same rule: the list decides, not the boolean the model wrote next to it
     verdict["helpful"] = not verdict["unaddressed_points"]

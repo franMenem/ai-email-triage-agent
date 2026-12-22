@@ -18,6 +18,8 @@ Run it with (paid API calls, one per case):
     uv run --env-file .env python -m evals.check_helpfulness_judge --split dev
     uv run --env-file .env python -m evals.check_helpfulness_judge --split holdout
 Add `--profile freelance` (or store, hr) to run only the cases of one profile.
+--history-only runs just the cases with a client_history result and saves them in
+their own file (..._history.json).
 """
 
 import argparse
@@ -46,12 +48,14 @@ def summarize(cases, verdicts):
     }
 
 
-async def main(model, split, profile=None):
+async def main(model, split, profile=None, history_only=False):
     cases = json.loads((EVALS_DIR / "helpfulness_judge_cases.json").read_text())
     if split != "all":
         cases = [c for c in cases if c["split"] == split]
     if profile:
         cases = [c for c in cases if c["profile"] == profile]
+    if history_only:
+        cases = [c for c in cases if any(t["tool"] == "client_history" for t in c["tool_calls"])]
     verdicts = await asyncio.gather(
         *(
             judge_helpfulness(c["email"], c["tool_calls"], c["draft"], c["profile"], model)
@@ -81,6 +85,8 @@ async def main(model, split, profile=None):
     summary = summarize(cases, verdicts)
     print(f"\nSummary: {summary}")
     suffix = f"_{profile}" if profile else ""
+    if history_only:
+        suffix += "_history"
     out = EVALS_DIR / "results" / f"helpfulness_judge_check_{split}{suffix}.json"
     out.write_text(
         json.dumps(
@@ -103,5 +109,6 @@ if __name__ == "__main__":
     parser.add_argument("--model", default=JUDGE_MODEL)
     parser.add_argument("--split", choices=["dev", "holdout", "all"], required=True)
     parser.add_argument("--profile", choices=sorted(HELPFUL_RULES))
+    parser.add_argument("--history-only", action="store_true")
     args = parser.parse_args()
-    asyncio.run(main(args.model, args.split, args.profile))
+    asyncio.run(main(args.model, args.split, args.profile, args.history_only))

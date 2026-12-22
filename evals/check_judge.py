@@ -8,6 +8,8 @@ doesn't separate them, its verdicts on the real drafts mean nothing.
 
 Run it with (paid API calls, one per case):
     uv run --env-file .env python -m evals.check_judge
+--history-only runs just the cases with a client_history result and saves them apart,
+in results/judge_check_history.json.
 """
 
 import argparse
@@ -20,8 +22,10 @@ from evals.judge import JUDGE_MODEL, judge
 EVALS_DIR = Path(__file__).parent
 
 
-async def main(model):
+async def main(model, history_only=False):
     cases = json.loads((EVALS_DIR / "judge_cases.json").read_text())
+    if history_only:
+        cases = [c for c in cases if any(t["tool"] == "client_history" for t in c["tool_calls"])]
     verdicts = await asyncio.gather(
         *(judge(c["email"], c["tool_calls"], c["draft"], model) for c in cases)
     )
@@ -52,7 +56,8 @@ async def main(model):
         "false_alarms": f"{false_alarms}/{len(cases) - unfaithful}",
     }
     print(f"\nSummary: {summary}")
-    out = EVALS_DIR / "results" / "judge_check.json"
+    suffix = "_history" if history_only else ""
+    out = EVALS_DIR / "results" / f"judge_check{suffix}.json"
     out.write_text(
         json.dumps(
             {"judge": model, "summary": summary, "results": results},
@@ -66,4 +71,6 @@ async def main(model):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", default=JUDGE_MODEL)
-    asyncio.run(main(parser.parse_args().model))
+    parser.add_argument("--history-only", action="store_true")
+    args = parser.parse_args()
+    asyncio.run(main(args.model, args.history_only))

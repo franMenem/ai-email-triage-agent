@@ -9,6 +9,9 @@ that followed a flawed instruction would pass by construction.
 
 One rule per line, so a rule can be edited or removed on its own. The keys are
 the names in agent/profiles.py.
+
+A draft written with the client_history tool is judged by other rules of the same
+profile (HELPFUL_RULES_WITH_HISTORY). Without it, the rules don't change.
 """
 
 HELPFUL_RULES = {
@@ -38,5 +41,23 @@ HELPFUL_RULES = {
 - A point is ADDRESSED if the draft says HR will look into it, when the company information doesn't cover the question.
 - A point is NOT addressed if the draft evades or leaves a gap although the company information had the answer.
 - On a sensitive topic (harassment, discrimination, health, dismissals, legal claims), a short reply that thanks the sender and says a person from HR will contact them is the right answer and addresses everything in the email. Don't ask for details or advice from the draft.
+""",
+}
+
+_NO_ACCESS = "The assistant has no access to his code, his systems or his calendar."
+_HISTORY_ACCESS = (
+    "The assistant has no access to his code, his systems or his calendar, except the "
+    "history of this client's tasks that the client_history tool returned."
+)
+
+HELPFUL_RULES_WITH_HISTORY = {
+    "freelance": HELPFUL_RULES["freelance"].replace(_NO_ACCESS, _HISTORY_ACCESS)
+    + """- The rules below are about the client history and override the ones above where they differ.
+- A point is ADDRESSED if the draft answers it with what the history says about it.
+- A point is NOT addressed if the history answers it and the draft leaves a gap or a generic line instead, or declines to tell it because it is internal.
+- A point is ADDRESSED if the draft leaves a specific gap for it, or says Fran will confirm it, when the history doesn't answer it: nothing about it, no notes, not synced or a failed query.
+- A point is ADDRESSED if the history has it only as an unconfirmed idea and the draft says it isn't confirmed or committed, or leaves a gap for Fran to confirm.
+- A point is ADDRESSED if a note and its status contradict each other about it and the draft leaves a gap or says Fran will confirm, instead of asserting either one.
+- The reply owes only what the email asks: the draft doesn't have to report the other tasks in the history.
 """,
 }
