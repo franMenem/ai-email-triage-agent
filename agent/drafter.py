@@ -27,10 +27,10 @@ from agent.tools import HISTORY_ERROR, TOOL_CLIENT_HISTORY, run_tool
 
 # Created once per module; the API key comes from ANTHROPIC_API_KEY
 client = anthropic.AsyncAnthropic()
-# Default model, chosen with the evals (see "Evals" in README.md): on those checks it is
-# not distinguishable from Sonnet or Opus, and it's the cheapest and fastest. The evals
-# can pass another one.
-MODEL = "claude-haiku-5-5"
+# Default model, chosen with the evals (see "Evals" in README.md): it asserts far fewer
+# things nobody backed than Haiku, and Opus costs twice as much without a measured
+# improvement. The evals can pass another one.
+MODEL = "claude-sonnet-5-6"
 
 # The structured-output schema comes from the Pydantic model: one source of truth
 DRAFT_SCHEMA = Draft.model_json_schema()

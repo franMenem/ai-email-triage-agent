@@ -8,9 +8,9 @@ import os
 
 import pytest
 
-from agent import tracing
+from agent import drafter, tracing
 from evals import report, run_evals
-from tests.test_evals_runs import CASES, MODEL, RATE_LIMIT, FakeClaude, group
+from tests.test_evals_runs import CASES, RATE_LIMIT, FakeClaude, group
 
 TEMPLATE = run_evals.SOURCE_DIR / "client_template" / "cases.json"
 
@@ -47,7 +47,7 @@ def test_cases_of_your_own_run_without_tracing_even_with_keys(
     cli(cases, out)
     assert claude.asked == ["case-a", "case-b", "case-c"]
     assert not tracing.is_on()
-    assert json.loads((out / f"{MODEL}.json").read_text())["complete"]
+    assert json.loads((out / f"{drafter.MODEL}.json").read_text())["complete"]
 
 
 def test_tracing_already_on_stops_them(monkeypatch, outside, no_tracing):

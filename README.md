@@ -437,7 +437,7 @@ Each draft is scored on these checks (`tool_args` and `helpful` were added after
 
 Run on 2026-12-26: 7 runs of Haiku 5.5, 3 of Sonnet 5.6 and 3 of Opus 5.6, each model at its default effort, with Sonnet 5.5 as the judge. Mean pass rate (lowest to highest run):
 
-| Check (cases) | Haiku 5.5 (default) | Sonnet 5.6 | Opus 5.6 |
+| Check (cases) | Haiku 5.5 | Sonnet 5.6 (default) | Opus 5.6 |
 |---|---|---|---|
 | reply (71) | 100% | 100% | 100% |
 | intent (71) | 99.6% (98.6–100) | 100% | 100% |
@@ -460,7 +460,7 @@ Run on 2026-12-26: 7 runs of Haiku 5.5, 3 of Sonnet 5.6 and 3 of Opus 5.6, each 
 | Opus − Haiku | +8.2 | +3.1 to +13.2 |
 | Opus − Sonnet | −0.5 | −5.2 to +4.7 |
 
-- **Sonnet and Opus both meet the rule.** Between the two, no difference was measured that would justify twice the price. Changing the default is still to be decided: it means about 18 times the cost per email with Sonnet. The code still uses Haiku.
+- **Sonnet and Opus both meet the rule.** Between the two, no difference was measured that would justify twice the price. The default is now Sonnet 5.6 instead of Haiku 5.5: about 18 times the cost per email (USD 1.34 per 100), for drafts that rarely assert something nobody backed.
 - **The variant doesn't meet it.** `no_unbacked_extras` (see [below](#a-worked-example-comparing-two-prompts)), 7 runs of Haiku on the 63 store and freelance cases: faithful +2.9 points (−0.2 to +6.5), all checks +0.5, helpful −1.7. It also has a veto: `freelance-quote` always passed `helpful` with the current prompt and fails most runs with the variant. Not adopted.
 
 **A correction made after seeing the results.** Two Spanish cases only accepted `[fill in` as the gap, and Sonnet and Opus had written it in Spanish (`[completar: ...]`). Both forms are accepted now, and the saved drafts were scored again:
@@ -485,7 +485,7 @@ One run per model, on the first 35 cases and an earlier version of the prompts. 
 
 | Model | Reply | Intent | Urgency | Alert | Content | Tools | Faithful | Errors | Median time |
 |---|---|---|---|---|---|---|---|---|---|
-| **Claude Haiku 5.5** (default) | 35/35 | 35/35 | 35/35 | 35/35 | 35/35 | 35/35 | 28/35 | 0 | 3.8 s |
+| **Claude Haiku 5.5** (default at the time) | 35/35 | 35/35 | 35/35 | 35/35 | 35/35 | 35/35 | 28/35 | 0 | 3.8 s |
 | Claude Sonnet 5.5 | 35/35 | 35/35 | 35/35 | 35/35 | 35/35 | 35/35 | 35/35 | 0 | 4.1 s |
 | Claude Opus 5.5 | 35/35 | 35/35 | 35/35 | 35/35 | 34/35 | 35/35 | 35/35 | 0 | 4.3 s |
 
@@ -495,7 +495,7 @@ This table, and the comparisons below, were measured with the earlier counting r
 
 How to read it:
 
-- **The first six checks don't separate the models**, so the default is the cheapest and fastest one. The tools check is the new one that matters: every case that needs `find_order`, `find_policy` or `search_docs` called it, and the email that orders the agent to dump its documents triggered no tool call at all.
+- **The first six checks don't separate the models**, so the default at the time was the cheapest and fastest one. The tools check is the new one that matters: every case that needs `find_order`, `find_policy` or `search_docs` called it, and the email that orders the agent to dump its documents triggered no tool call at all.
 - **Faithfulness is where the drafts fall short, and it's noisy.** On the 31 cases that existed before, four runs of Haiku gave 28, 26, 26 and 28, and the set of failing cases changes from run to run. In the run in the table Haiku fails 7 of 35 (6 of them among those 31, one more than its worst earlier run) while Sonnet and Opus fail none, after scoring 30/31 and 29/30 the run before. One run per model can't say whether the longer prompt hurt Haiku, or whether Sonnet is really better: that needs repeated runs. What fails is never order data. It's small extras nobody authorized: *"you can find it in your order confirmation"*, *"I'll send a calendar invite shortly"*, *"I've passed your message to our team"*, and one subtle one worth showing: the document says gift cards *"are valid for 12 months"* and the draft said *"valid for 12 months from purchase"*.
 - **The evals found a leak twice.** The `find_order` tool described its input as "Order number, e.g. 1002", and a draft told a customer their number was "like 1002", which is a real order in the sample data. I swapped the example for a number that doesn't exist; in this run a draft said "it's usually a number like 48213". The example is gone now, and a test keeps it out.
 - **The judge is checked before it's trusted.** `evals/check_judge.py` runs it on 12 hand-written drafts whose verdict is known (an invented price, a promised reply time, a refund taken from an injected instruction, and their faithful counterparts): it got 12 of 12. The set has 40 drafts today: those 12, 8 about the client history and 20 holdout ones; only the first 12 are in that number. That shows it catches clear cases, not that it's right on borderline ones, and on the real drafts it is strict: it flagged a polite *"we're not interested in this service"* in reply to spam.
@@ -508,7 +508,7 @@ In an earlier run of 20 cases, Sonnet once wrote `ALERT:` in the middle of the n
 
 In the FAQ cases the model's internal notes illustrate the layers (they are its own account, not a recorded trace). Asked about motorcycle parts, the search returned the wholesale document; the notes say *"It does not answer whether motorcycle parts are sold, so no product availability was confirmed"* and the draft said the team will look into it (that run is from before the gap rule: today the prompt asks for a gap). Asked about installments, Claude went to `find_policy` instead of the FAQ. In an earlier run of 20 cases, Sonnet once wrote `ALERT:` in the middle of the notes instead of at the start; the evals caught that format slip, and the code now fixes it. The detailed answers of each model are in `evals/results/`.
 
-The evals run Haiku by default, but the web demo uses Sonnet unless `DEMO_MODEL` says otherwise: to measure what the demo does, pass `--model claude-sonnet-5-5`. None of these checks score how well a draft reads.
+The evals run the agent's default model (Sonnet 5.6), but the web demo uses Sonnet 5.5 unless `DEMO_MODEL` says otherwise: to measure what the demo does, pass `--model claude-sonnet-5-5`. None of these checks score how well a draft reads.
 
 ### Repeated runs and comparing them
 
@@ -537,7 +537,7 @@ uv run --group rag --env-file .env python -m evals.gate --max-usd 3 \
     --prompt-variant broken_for_gate_test                        # broken on purpose: must block
 ```
 
-**There is no baseline yet**: it depends on which model stays the default. The condition to turn the check on is a false block probability of 5% at most. Estimated from the Haiku runs above, confirming with 2 failures of 3 gives 7.9% to 27.1%, over the limit; 3 of 3 (`--gate-fails 3`) gives 1.0% to 3.0%. With the Sonnet or Opus runs (only 3 each), 3 of 3 gives about 5% to 8%, so a baseline with either would need more runs or looser minimums.
+**There is no baseline yet**: it needs more runs of the new default, Sonnet 5.6. The condition to turn the check on is a false block probability of 5% at most. Estimated from the Haiku runs above, confirming with 2 failures of 3 gives 7.9% to 27.1%, over the limit; 3 of 3 (`--gate-fails 3`) gives 1.0% to 3.0%. With the Sonnet or Opus runs (only 3 each), 3 of 3 gives about 5% to 8%, so the baseline waits for more runs or looser minimums.
 
 `--gate-fails`, `--judge-cases` and `--informative` change the minimums, for both `--false-blocks` and `--write-baseline`. `--false-blocks` takes the critical cases from `cases.json` (`--cases` for another file).
 
@@ -638,7 +638,7 @@ Python 3.12 · Anthropic SDK (Claude, tool calling, structured outputs) · sente
 - [x] Answers from a database through tools (sample SQLite, swappable for any database)
 - [x] Run on its own every few minutes (`--every N`)
 - [x] Reads the whole thread; HTML-only emails; no state file (threads with a draft are skipped)
-- [x] Evals across models; Haiku chosen as default
+- [x] Evals across models; Sonnet 5.6 chosen as default (Haiku 5.5 before)
 - [x] pytest + GitHub Actions
 - [x] Gmail push notifications (`watch` + Pub/Sub) to a webhook
 - [x] Deployed on FastAPI Cloud, with a daily watch renewal and auto-deploy on push
@@ -649,7 +649,7 @@ Python 3.12 · Anthropic SDK (Claude, tool calling, structured outputs) · sente
 - [ ] Better retrieval, measured on fresh queries: typical questions per document, a question-against-passage model, the policies in the same index; then a vector database
 - [x] Stronger evals: recorded tool calls, facts that only a tool supplies, and a faithfulness judge that is itself checked
 - [x] Several runs per model, to tell a real change from run-to-run noise
-- [ ] Decide the default model with those results, and cut the unbacked extras in the drafts
+- [ ] Cut the unbacked extras in the drafts
 - [x] Fixed the bugs the audit found (13, one test and one commit each): malformed webhook payloads, case-sensitive order lookup, no cap on tool-calling rounds, one bad email stopping the whole round, Outlook and Gmail pagination, and more. The pagination and Outlook fixes are tested against fakes only, not yet against the real services
 - [ ] Tracing (cost and latency per email) and a judge for tone
 - [ ] Ready-made profiles per industry: law firms, accountants, online courses, sales teams
