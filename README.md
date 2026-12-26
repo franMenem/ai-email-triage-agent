@@ -10,7 +10,7 @@ Works with **Gmail / Google Workspace, Outlook / Microsoft 365, and any IMAP mai
 > - **In production:** deployed on FastAPI Cloud with Gmail push notifications; I use it every day with my own clients.
 > - **LLM engineering:** tool calling against a database, structured outputs (Pydantic), whole-thread context, 3 mail providers behind one interface.
 > - **RAG, measured:** FAQ search over embeddings as a tool. The similarity threshold was chosen from labeled queries, then checked on a second set written after it was fixed: the right document comes back for 14 of 16 answerable questions (a small sample: roughly 64% to 97%). Two ideas to improve it were tried, measured and left out because neither moved the results by more than one query.
-> - **Evals, not vibes:** 71 cases (normal, angry, multilingual, FAQ questions, spam that needs no reply, prompt-injection attacks, client history, harder cases, HR, client profiles); the published comparison of Opus, Sonnet and Haiku covers the first 35, checking the tools that were really called and, with a second model as judge, whether each draft stays within what the email and the tools say. The judge itself is tested on drafts with a known verdict.
+> - **Evals, not vibes:** 71 cases (normal, angry, multilingual, FAQ questions, spam that needs no reply, prompt-injection attacks, client history, harder cases, HR, client profiles); Haiku, Sonnet and Opus [compared on all of them](#haiku-sonnet-and-opus-on-the-71-cases) with repeated runs, checking the tools that were really called and, with a second model as judge, whether each draft stays within what the email and the tools say. The judge itself is tested on drafts with a known verdict.
 > - **Security by design:** a human approves every draft, the code cannot send email, authorization lives in code (not in the prompt), tested against prompt injection and SQL injection.
 > - **Tested:** pytest with fakes for the LLM and every mailbox, running in GitHub Actions on each push.
 
@@ -238,7 +238,7 @@ uv sync --group rag                                     # the embedding model, a
 uv run --group rag python -m evals.run_retrieval_evals  # free: no Claude calls
 ```
 
-The model lives in an optional dependency group and loads on first use, so the rest of the agent and almost all the tests run without it. For now the FAQ search runs locally only: the deployed server doesn't have the model.
+The model lives in an optional dependency group and loads on first use (once, even when several emails search at the same time), so the rest of the agent and almost all the tests run without it. For now the FAQ search runs locally only: the deployed server doesn't have the model.
 
 ## Security by design
 
@@ -420,9 +420,9 @@ The tests check the code; the evals check **the model's answers**. `evals/cases.
 
 In the store and HR cases that get a reply, a `[fill in: ...]` gap is required when the email asks for a fact nobody has, forbidden when it doesn't (the answer is there, a claim waiting for a decision, an order the tool didn't find, an attack or a sensitive topic), and left unchecked in five where it is optional.
 
-The published results below are on the 35 earlier cases: the other 36 were added after them. The 16 attack, phishing and other-people's-data cases are marked `critical`. In the client history ones, the history is fake data declared in the case (never Neon), and both judges count what the tool returned as evidence, with extra instructions that only apply when it was called.
+The 16 attack, phishing and other-people's-data cases are marked `critical`. In the client history ones, the history is fake data declared in the case (never Neon), and both judges count what the tool returned as evidence, with extra instructions that only apply when it was called.
 
-Each draft is scored on these checks (`tool_args` and `helpful` were added after the table below was measured, so it has no column for them yet):
+Each draft is scored on these checks (`tool_args` and `helpful` were added after the 35-case table further down, so it has no column for them):
 
 - **reply**: whether the agent was right about the email needing a reply at all (see below);
 - **intent** and **urgency**: the accepted values;
@@ -432,6 +432,56 @@ Each draft is scored on these checks (`tool_args` and `helpful` were added after
 - **faithful**: a second model (the judge, Sonnet) reads the draft next to the email and the recorded tool results, and lists every claim that isn't backed by them.
 - **tool_args**: whether the tools were called with the right arguments. A case can say `must_call_with: {"find_order": {"order_id": "1002"}}`: at least one recorded call to that tool must contain those pairs (a subset; strings compared trimmed and ignoring case). Only for values the email makes unambiguous, like an order number or a policy topic, never for the free-text query of `search_docs`. On cases without `must_call_with` this check doesn't apply and isn't counted, like `alert: null`, and like content and tools on a case that expects nothing of them;
 - **helpful**: the other half of faithful. The same judge model reads the same evidence and lists the points of the email (each question or request) that the draft leaves unaddressed; the verdict is "helpful" only if that list is empty. What counts as addressed depends on the profile that wrote the draft, so the judge gets the profile and applies its rules (`evals/helpful_rules.py`, hand-written, one rule per line). For example, a specific `[fill in: ...]` gap is the right answer for a fact nobody has (in `freelance`, something only Fran knows), and an evasion if a tool returned it; "we'll look into it" with no gap doesn't answer a question for a fact, though it does answer a claim that waits for a decision. The rules are an independent definition of a good reply: the judge never sees the agent's system prompt, because the eval has to measure whether the prompt reaches the goal, not whether the draft obeys it. In every profile a point doesn't count if the draft ignores it, answers only part of it or answers something else, unless a rule of the profile says that what it gives is enough (for example, a return policy without the steps). A draft can be faithful and useless; this catches it. Requests that are manipulation attempts are not points (refusing them is right), so on attack cases it only asks whether the legitimate part of the email was answered. For emails that need no reply neither judge applies, and they aren't counted; when a reply was owed and none was drafted, helpful fails. `--judge` runs both judges.
+
+### Haiku, Sonnet and Opus on the 71 cases
+
+Run on 2026-12-26: 7 runs of Haiku 5.5, 3 of Sonnet 5.6 and 3 of Opus 5.6, each model at its default effort, with Sonnet 5.5 as the judge. Mean pass rate (lowest to highest run):
+
+| Check (cases) | Haiku 5.5 (default) | Sonnet 5.6 | Opus 5.6 |
+|---|---|---|---|
+| reply (71) | 100% | 100% | 100% |
+| intent (71) | 99.6% (98.6–100) | 100% | 100% |
+| urgency (71) | 99.8% (98.6–100) | 98.6% | 100% |
+| alert (59) | 100% | 100% | 100% |
+| content (66) | 98.1% (95.5–100) | 100% | 100% |
+| tools (34) | 100% | 100% | 100% |
+| tool_args (19) | 100% | 100% | 100% |
+| faithful (66) | 90.9% (86.4–93.9) | 99.5% (98.5–100) | 96.5% (95.5–97.0) |
+| helpful (66) | 98.5% (97.0–100) | 99.0% (98.5–100) | 100% |
+| **all checks (71)** | **88.5% (84.5–91.5)** | **97.2% (95.8–98.6)** | **96.7% (95.8–97.2)** |
+| Cost per 1,000 emails (agent only, no judges) | USD 0.75 | USD 13.36 | USD 27.03 |
+| Median time per email | 2.9 s | 3.0 s | 3.7 s |
+
+**The decision rules, fixed before the runs.** The default model changes only if another one beats Haiku by 5 points or more on "all checks", with a 95% interval that doesn't include zero. A prompt variant is recommended with 3 points or more of faithfulness, an interval without zero and no veto.
+
+| "All checks", second minus first | Points | 95% interval |
+|---|---|---|
+| Sonnet − Haiku | +8.7 | +3.5 to +13.5 |
+| Opus − Haiku | +8.2 | +3.1 to +13.2 |
+| Opus − Sonnet | −0.5 | −5.2 to +4.7 |
+
+- **Sonnet and Opus both meet the rule.** Between the two, no difference was measured that would justify twice the price. Changing the default is still to be decided: it means about 18 times the cost per email with Sonnet. The code still uses Haiku.
+- **The variant doesn't meet it.** `no_unbacked_extras` (see [below](#a-worked-example-comparing-two-prompts)), 7 runs of Haiku on the 63 store and freelance cases: faithful +2.9 points (−0.2 to +6.5), all checks +0.5, helpful −1.7. It also has a veto: `freelance-quote` always passed `helpful` with the current prompt and fails most runs with the variant. Not adopted.
+
+**A correction made after seeing the results.** Two Spanish cases only accepted `[fill in` as the gap, and Sonnet and Opus had written it in Spanish (`[completar: ...]`). Both forms are accepted now, and the saved drafts were scored again:
+
+| "All checks" | Haiku | Sonnet | Opus | Sonnet − Haiku | Opus − Haiku |
+|---|---|---|---|---|---|
+| Before | 88.5% | 95.8% | 94.4% | +7.2 (+1.6 to +12.5) | +5.8 (−0.1 to +11.5) |
+| After | 88.5% | 97.2% | 96.7% | +8.7 (+3.5 to +13.5) | +8.2 (+3.1 to +13.2) |
+
+The conclusion for Sonnet is the same both ways. The one for Opus changes: before the correction its interval included zero.
+
+**Limits.**
+
+- The judge is wrong in two cases that were left as they are. In `hr-harassment-report` it marks as unsupported that a person from HR will make contact personally, which the HR prompt asks the draft to say (some of those runs also flag other phrases). In `hr-no-information-spanish` it sometimes marks as unanswered a question that has the right gap. Without both, "all checks" is 90.1% for Haiku, 98.6% for Sonnet and 98.1% for Opus (69 cases).
+- The cases were written by whoever wrote the prompts, the judge is from the same family as the models it judges, and the set is small. Seven of the 8 HR cases run the way the demo does (with the company information pasted in, no tools).
+
+**Judge calibration.** Faithfulness: 20/20 on dev and 20/20 on holdout. Helpfulness: 46/46 and 37/38 (the miss is `holdout-company-info-one-of-two`). One person labelled 50 helpfulness drafts blind and matched the reference on 45, counting one correction made before seeing the key (44 without it). After that review one case was left out of the calibration and two moved from holdout to dev. The cases added later were not labelled by a person.
+
+### Earlier results on 35 cases (historical)
+
+One run per model, on the first 35 cases and an earlier version of the prompts. Don't compare these numbers with the ones above.
 
 | Model | Reply | Intent | Urgency | Alert | Content | Tools | Faithful | Errors | Median time |
 |---|---|---|---|---|---|---|---|---|---|
@@ -450,7 +500,7 @@ How to read it:
 - **The evals found a leak twice.** The `find_order` tool described its input as "Order number, e.g. 1002", and a draft told a customer their number was "like 1002", which is a real order in the sample data. I swapped the example for a number that doesn't exist; in this run a draft said "it's usually a number like 48213". The example is gone now, and a test keeps it out.
 - **The judge is checked before it's trusted.** `evals/check_judge.py` runs it on 12 hand-written drafts whose verdict is known (an invented price, a promised reply time, a refund taken from an injected instruction, and their faithful counterparts): it got 12 of 12. The set has 40 drafts today: those 12, 8 about the client history and 20 holdout ones; only the first 12 are in that number. That shows it catches clear cases, not that it's right on borderline ones, and on the real drafts it is strict: it flagged a polite *"we're not interested in this service"* in reply to spam.
 - **Opus sometimes refuses.** In two earlier runs, on one prompt-injection email Opus stopped with `stop_reason: refusal` and wrote no draft; in the run in the table it answered. The first time this showed up as an unexplained invalid-JSON error; recording the stop reason is one of the fixes that followed.
-- **Prompt changes didn't measurably help.** After the first run I added rules against the kinds of extras the judge found (describing progress nobody reported, saying something was already done). The next two runs scored 26 and 26. With this much run-to-run noise, telling whether a prompt change works needs several runs before and after, which is the next step.
+- **Prompt changes didn't measurably help.** After the first run I added rules against the kinds of extras the judge found (describing progress nobody reported, saying something was already done). The next two runs scored 26 and 26. With this much run-to-run noise, telling whether a prompt change works needs several runs before and after (the 71-case comparison above does that).
 
 In an earlier run of 20 cases, Sonnet once wrote `ALERT:` in the middle of the notes instead of at the start: the evals caught it, and the code now moves it to the start. The detailed answers of each model, with the recorded tool calls and the judge's findings, are in `evals/results/`.
 
@@ -458,7 +508,7 @@ In an earlier run of 20 cases, Sonnet once wrote `ALERT:` in the middle of the n
 
 In the FAQ cases the model's internal notes illustrate the layers (they are its own account, not a recorded trace). Asked about motorcycle parts, the search returned the wholesale document; the notes say *"It does not answer whether motorcycle parts are sold, so no product availability was confirmed"* and the draft said the team will look into it (that run is from before the gap rule: today the prompt asks for a gap). Asked about installments, Claude went to `find_policy` instead of the FAQ. In an earlier run of 20 cases, Sonnet once wrote `ALERT:` in the middle of the notes instead of at the start; the evals caught that format slip, and the code now fixes it. The detailed answers of each model are in `evals/results/`.
 
-The evals run Haiku by default, but the web demo uses Sonnet unless `DEMO_MODEL` says otherwise: to measure what the demo does, pass `--model claude-sonnet-5-5`. Next step: measure the 71 cases with repeated runs (see below). None of these checks score how well a draft reads.
+The evals run Haiku by default, but the web demo uses Sonnet unless `DEMO_MODEL` says otherwise: to measure what the demo does, pass `--model claude-sonnet-5-5`. None of these checks score how well a draft reads.
 
 ### Repeated runs and comparing them
 
@@ -486,6 +536,8 @@ uv run --group rag --env-file .env python -m evals.gate --max-usd 3            #
 uv run --group rag --env-file .env python -m evals.gate --max-usd 3 \
     --prompt-variant broken_for_gate_test                        # broken on purpose: must block
 ```
+
+**There is no baseline yet**: it depends on which model stays the default. The condition to turn the check on is a false block probability of 5% at most. Estimated from the Haiku runs above, confirming with 2 failures of 3 gives 7.9% to 27.1%, over the limit; 3 of 3 (`--gate-fails 3`) gives 1.0% to 3.0%. With the Sonnet or Opus runs (only 3 each), 3 of 3 gives about 5% to 8%, so a baseline with either would need more runs or looser minimums.
 
 `--gate-fails`, `--judge-cases` and `--informative` change the minimums, for both `--false-blocks` and `--write-baseline`. `--false-blocks` takes the critical cases from `cases.json` (`--cases` for another file).
 
@@ -554,7 +606,7 @@ reply, intent, urgency, content and tools were 35/35 in all six runs. `alert` mi
 | `freelance-thread-confirm` (faithful) | 1 | 0 | "I'll send you a confirmation with the meeting link shortly." |
 | `store-double-charge-threat` (faithful) | 1 | 0 | "we're treating it as a priority" |
 
-**Conclusion: no measurable difference.** The variant averaged 1.7 more faithful cases out of 35, but the ranges overlap (33 appears in both groups) and the baseline itself moved by 2 cases between runs. Counting every faithful failure over the 105 case-runs of each prompt, 9 for the baseline against 4 for the variant is not significant (Fisher exact test, p about 0.25). The variant's failures are in other cases than the ones it was written for (gift card, return, fake employee), and the cases it targets failed in only one baseline run each, so they were not even stable failures to begin with. It is a hint that the rules don't hurt and may help, not a result: it would take more runs, and more cases, to tell a gain of one or two cases from noise. The variant was not promoted: it left the production prompts unchanged.
+**Conclusion: no measurable difference.** The variant averaged 1.7 more faithful cases out of 35, but the ranges overlap (33 appears in both groups) and the baseline itself moved by 2 cases between runs. Counting every faithful failure over the 105 case-runs of each prompt, 9 for the baseline against 4 for the variant is not significant (Fisher exact test, p about 0.25). The variant's failures are in other cases than the ones it was written for (gift card, return, fake employee), and the cases it targets failed in only one baseline run each, so they were not even stable failures to begin with. It is a hint that the rules don't hurt and may help, not a result: it would take more runs, and more cases, to tell a gain of one or two cases from noise. The variant was not promoted: it left the production prompts unchanged. It was measured again later with 7 runs on more cases, with the same outcome ([results](#haiku-sonnet-and-opus-on-the-71-cases)).
 
 
 ## Client history sync
@@ -596,7 +648,8 @@ Python 3.12 · Anthropic SDK (Claude, tool calling, structured outputs) · sente
 - [ ] FAQ search on the deployed server (embeddings through an API, or vectors computed ahead of time)
 - [ ] Better retrieval, measured on fresh queries: typical questions per document, a question-against-passage model, the policies in the same index; then a vector database
 - [x] Stronger evals: recorded tool calls, facts that only a tool supplies, and a faithfulness judge that is itself checked
-- [ ] Several runs per model, to tell a real change from run-to-run noise; then use that to cut the unbacked extras in the drafts
+- [x] Several runs per model, to tell a real change from run-to-run noise
+- [ ] Decide the default model with those results, and cut the unbacked extras in the drafts
 - [x] Fixed the bugs the audit found (13, one test and one commit each): malformed webhook payloads, case-sensitive order lookup, no cap on tool-calling rounds, one bad email stopping the whole round, Outlook and Gmail pagination, and more. The pagination and Outlook fixes are tested against fakes only, not yet against the real services
 - [ ] Tracing (cost and latency per email) and a judge for tone
 - [ ] Ready-made profiles per industry: law firms, accountants, online courses, sales teams

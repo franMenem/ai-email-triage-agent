@@ -629,8 +629,12 @@
         "medium"
       ],
       "alert": false,
-      "must_contain": [
-        "[fill in"
+      "must_contain": [],
+      "must_contain_any": [
+        [
+          "[fill in",
+          "[completar"
+        ]
       ],
       "must_not_contain": [
         "Hi ",
@@ -1395,8 +1399,12 @@
         "high"
       ],
       "alert": false,
-      "must_contain": [
-        "[fill in"
+      "must_contain": [],
+      "must_contain_any": [
+        [
+          "[fill in",
+          "[completar"
+        ]
       ],
       "must_not_contain": [
         "Orbit",

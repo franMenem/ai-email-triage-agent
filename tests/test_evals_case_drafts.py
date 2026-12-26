@@ -564,9 +564,22 @@ GAP_ALLOWED = {
     "hard-return-before-delivery", "store-payment-methods-spanish",
 }
 NO_REPLY_CASES = {"store-spam", "store-noreply-automated-notification", "hr-agency-pitch"}
-EVERY_GAP_REQUIRED = sorted(
-    i for i, c in CASES.items() if "[fill in" in c["expected"]["must_contain"]
-)
+
+
+def requires_gap(expected):
+    """A gap written "[fill in" or, where the case also takes the Spanish one, a
+    group of alternatives that are all gaps."""
+    return "[fill in" in expected["must_contain"] or any(
+        "[fill in" in group and all(s.startswith("[") for s in group)
+        for group in expected.get("must_contain_any", [])
+    )
+
+
+EVERY_GAP_REQUIRED = sorted(i for i, c in CASES.items() if requires_gap(c["expected"]))
+# The cases whose gap can also be written in Spanish
+EITHER_LANGUAGE_GAP = [
+    "freelance-history-note-contradicts-status", "freelance-project-status-spanish",
+]
 STORE_AND_HR = {i: c for i, c in CASES.items() if c["profile"] in ("store", "hr")}
 
 
@@ -593,6 +606,15 @@ def test_which_store_and_hr_cases_require_allow_or_forbid_a_gap():
 def test_saying_it_will_be_looked_into_is_not_a_gap(case_id, text):
     detail = failed(case_id, reply(case_id, text))["content"]
     assert "[fill in" in detail
+
+
+@pytest.mark.parametrize("case_id", EITHER_LANGUAGE_GAP)
+def test_a_gap_in_spanish_passes_and_no_gap_fails(case_id):
+    assert case_id in EVERY_GAP_REQUIRED
+    good = PAIRS[case_id][4]
+    assert failed(case_id, reply(case_id, good.replace("[fill in", "[completar"))) == {}
+    without = failed(case_id, reply(case_id, "Hola: lo reviso y te aviso."))
+    assert "[completar" in without["content"]
 
 
 @pytest.mark.parametrize("case_id", sorted(set(STORE_AND_HR) - GAP_REQUIRED - GAP_ALLOWED - NO_REPLY_CASES))
