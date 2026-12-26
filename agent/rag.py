@@ -22,6 +22,7 @@ How well it finds the right document is measured in evals/run_retrieval_evals.py
 import json
 import math
 from pathlib import Path
+from threading import RLock
 
 # FAQ knowledge base: {doc_id: text}. Topics that are not in the policies table.
 FAQ_DOCS = json.loads(
@@ -38,16 +39,20 @@ TOP_K = 2  # at most this many documents per query
 
 _model = None
 _faq_index = None
+# The tools run in threads: without it, each email being handled at the same time
+# would load its own copy of the model. Reentrant: building the index loads the model.
+_loading = RLock()
 
 
 def _get_model():
     """The embedding model, loaded on first use (it's about 1 GB)."""
     global _model
-    if _model is None:
-        from sentence_transformers import SentenceTransformer
+    with _loading:
+        if _model is None:
+            from sentence_transformers import SentenceTransformer
 
-        _model = SentenceTransformer(MODEL_NAME)
-    return _model
+            _model = SentenceTransformer(MODEL_NAME)
+        return _model
 
 
 def embed(text):
@@ -100,6 +105,7 @@ def search_docs(query, index, docs, k=TOP_K, min_score=MIN_SCORE):
 def faq_index():
     """The index of FAQ_DOCS, built the first time it's needed and reused after."""
     global _faq_index
-    if _faq_index is None:
-        _faq_index = build_index(FAQ_DOCS)
-    return _faq_index
+    with _loading:
+        if _faq_index is None:
+            _faq_index = build_index(FAQ_DOCS)
+        return _faq_index
