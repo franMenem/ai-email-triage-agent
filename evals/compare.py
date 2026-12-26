@@ -26,7 +26,7 @@ import statistics
 from pathlib import Path
 
 from evals.rescore import group_files
-from evals.run_evals import needs_rescore
+from evals.run_evals import calibration_agreement, calibration_warnings, needs_rescore
 from evals.scoring import CHECKS, JUDGED_CHECKS, all_passed, outcome
 
 EVALS_DIR = Path(__file__).parent
@@ -48,7 +48,7 @@ SMOOTHING = (0.5, 3.0)
 
 # The CI check (gate.py): a pair that fails is run this many more times and is
 # confirmed with this many failures in total; the judged checks block only with this
-# many cases confirmed at once
+# many cases confirmed at once, or with one critical case
 GATE_REPEATS = 2
 GATE_FAILS = 2
 GATE_JUDGE_CASES = 3
@@ -526,6 +526,7 @@ def false_blocks(
     informative=(),
     draws=DRAWS,
     seed=SEED,
+    critical_ids=frozenset(),
 ):
     """How often the CI check (gate.py, same rule) would block with nothing changed,
     taking these runs as its baseline. {part: (lowest, highest)}.
@@ -533,8 +534,11 @@ def false_blocks(
     A pair that always passed can still fail sometimes. Each draw takes a failure
     rate for every pair from its Beta posterior (prior: the mean failure rate of the
     check, with the weights of SMOOTHING) and computes the probability of blocking
-    with those rates; the result is the mean over the draws."""
+    with those rates; the result is the mean over the draws. The critical cases are
+    `critical_ids` and the ones the runs mark as such (old files mark none)."""
     found = history(runs)
+    critical = set(critical_ids)
+    critical |= {r["id"] for run in runs for r in run["results"] if r.get("critical")}
     values = {"deterministic": [], "judges": [], "total": []}
     for weight in SMOOTHING:
         pairs = []  # (check, case, alpha, beta) of the pairs that can block
@@ -559,7 +563,10 @@ def false_blocks(
                     judged[case_id] = 1 - (1 - judged.get(case_id, 0)) * (1 - p)
                 else:
                     quiet *= 1 - p
-            blocked_by_judges = _at_least(judged.values(), judge_cases)
+            # One critical case blocks alone; if none does, the others are counted
+            no_critical = math.prod(1 - p for c, p in judged.items() if c in critical)
+            others = [p for c, p in judged.items() if c not in critical]
+            blocked_by_judges = 1 - no_critical * (1 - _at_least(others, judge_cases))
             sums["deterministic"] += 1 - quiet
             sums["judges"] += blocked_by_judges
             sums["total"] += 1 - quiet * (1 - blocked_by_judges)
@@ -644,6 +651,11 @@ def main(argv=None):
     parser.add_argument("--runs", default="3,5,7,10", help="numbers of runs for --power")
     parser.add_argument("--false-blocks", action="store_true", help="also takes files")
     parser.add_argument(
+        "--cases",
+        default=EVALS_DIR / "cases.json",
+        help="for --power and --false-blocks: which cases are critical",
+    )
+    parser.add_argument(
         "--write-baseline", action="store_true", help="baseline of the CI check"
     )
     parser.add_argument("--out", default=EVALS_DIR / "baseline.json")
@@ -655,7 +667,7 @@ def main(argv=None):
     informative = [name for name in args.informative.split(",") if name]
 
     if args.power:
-        cases = json.loads((EVALS_DIR / "cases.json").read_text())
+        cases = json.loads(Path(args.cases).read_text())
         critical_ids, case_count = planned_cases(cases)
         ranges = power(
             load_runs(args.groups, args.dir),
@@ -674,11 +686,13 @@ def main(argv=None):
         )
         return
     if args.false_blocks:
+        cases = json.loads(Path(args.cases).read_text())
         found = false_blocks(
             load_runs(args.groups, args.dir),
             args.gate_fails,
             args.judge_cases,
             informative,
+            critical_ids=planned_cases(cases)[0],
         )
         print("Probability that the CI check blocks with nothing changed")
         print_table(
@@ -695,6 +709,11 @@ def main(argv=None):
     if len(args.groups) > 2:
         parser.error("compare takes one or two groups")
     groups = [load_group(args.dir, name) for name in args.groups]
+    for judge_hash in sorted({g[0]["fingerprints"]["judge_hash"] or "" for g in groups}):
+        for warning in calibration_warnings(judge_hash):
+            print(f"WARNING: {warning}")
+        for line in calibration_agreement(judge_hash):
+            print(line)
     ids = select_ids(groups, args.only, args.profiles)
     if len(groups) == 1:
         report_one(args.groups[0], groups[0], ids, args.markdown)

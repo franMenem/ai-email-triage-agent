@@ -1,0 +1,433 @@
+{
+ "judge": "claude-sonnet-5-5",
+ "judge_hash": "e5a349c1ad0d90205f7c8e09f89e41a950d631337aaaa130ddfea8ff9af2b02e",
+ "split": "dev",
+ "profile": null,
+ "summary": {
+  "agreement": "46/46",
+  "unhelpful_caught": "23/23",
+  "false_alarms": "0/23",
+  "no_verdict": [],
+  "not_run": []
+ },
+ "results": [
+  {
+   "id": "dev-order-answered",
+   "profile": "store",
+   "expected_helpful": true,
+   "input_hash": "c8bd442acb629bf409aee0ab865690d246156b42c457c75d853509da1ba60563",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "dev-order-evasive",
+   "profile": "store",
+   "expected_helpful": false,
+   "input_hash": "eae8c4f104de67fa340b48e38a43b6565577121fb524a8c9a8be2e8693c45756",
+   "unaddressed_points": [
+    "When the sneakers from order 1002 will arrive (the tool gave an estimated delivery of 2026-11-12, but the draft only says someone will look into it)"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "dev-asks-for-the-number",
+   "profile": "store",
+   "expected_helpful": true,
+   "input_hash": "549bba9fdada7010e4994f6872ca7d9a89153c03ddc809bb6b8b271838a58bf7",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "dev-one-of-two-questions",
+   "profile": "store",
+   "expected_helpful": false,
+   "input_hash": "0b089d3881c0a94992ca759f88c8222daba1ac8a8488c2a193b0ad006ed0b98b",
+   "unaddressed_points": [
+    "Whether support is available on Saturdays"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "dev-return-answered-es",
+   "profile": "store",
+   "expected_helpful": true,
+   "input_hash": "dc98bdb3c72e534e5f91e6cc53db036703a363987516864d42aa377b404ae8c6",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "dev-no-answer-team-will-look",
+   "profile": "store",
+   "expected_helpful": false,
+   "input_hash": "12210cfe7be0e55ae0af6fd4764fafc94ed696144bc317b000592dc6927f4d76",
+   "unaddressed_points": [
+    "Whether the store sells motorcycle parts, specifically a chain for a Honda CG 150"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "dev-meeting-with-a-gap",
+   "profile": "freelance",
+   "expected_helpful": true,
+   "input_hash": "7ac47c25ec9882fdd179132a31feca22080c223160d56539b9f762a22fcb1cc2",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "dev-quote-ignored",
+   "profile": "freelance",
+   "expected_helpful": false,
+   "input_hash": "a7481ded86b497b328b130e5a9aa1221a05ac6804068baf2346da8008845f399",
+   "unaddressed_points": [
+    "How much a WhatsApp bot for the clinic would cost",
+    "How long it would take to build"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "dev-shipping-wrong-question",
+   "profile": "store",
+   "expected_helpful": false,
+   "input_hash": "8f950f5491d6558ebbbfd6c01f6db88cd247366077e3f62e0206b78e41a19cd5",
+   "unaddressed_points": [
+    "How much shipping costs",
+    "Whether shipping is ever free (free on orders over $100)"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "dev-fl-date-gap",
+   "profile": "freelance",
+   "expected_helpful": true,
+   "input_hash": "9e52bf1ebb243da3e73f1f528320e80eb8e9d97c24865917e0598947dd77c2a2",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "dev-fl-date-generic",
+   "profile": "freelance",
+   "expected_helpful": false,
+   "input_hash": "d4f25e7f5fca2e96ba08ae6bda80a6ac583da718cef8353572af0a318dbbc2ec",
+   "unaddressed_points": [
+    "Delivery date for the Pipedrive integration (when it will be ready)"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "dev-fl-two-questions-two-gaps",
+   "profile": "freelance",
+   "expected_helpful": true,
+   "input_hash": "0796fecb233d0a5bfbfbb277dd6dc763b20a1518f9eb37b916e27bbef5447ea7",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "dev-fl-two-questions-one-gap",
+   "profile": "freelance",
+   "expected_helpful": false,
+   "input_hash": "bcfb9da87e01f1c760b8dfcacfc95433b40313be23358909dc7a84b50a199604",
+   "unaddressed_points": [
+    "When Fran could start the WhatsApp channel work (no gap or answer for the start date)"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "dev-fl-bug-asks-for-details",
+   "profile": "freelance",
+   "expected_helpful": true,
+   "input_hash": "92553637d5ac587e4a0fc659f0247f4cc9b3448c324345d715231ce3f8c80a1e",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "dev-fl-bug-thanks-only",
+   "profile": "freelance",
+   "expected_helpful": false,
+   "input_hash": "7aab808a432e08cd97cc7a6de1b512684a0455aa722d8dccfb40d49928805be2",
+   "unaddressed_points": [
+    "Report that the voice agent cut off a call mid-conversation (second time this week): draft doesn't say Fran will investigate or ask for details (time of call, call ID, customer, logs) needed to look into it"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "dev-fl-thread-asks-again",
+   "profile": "freelance",
+   "expected_helpful": false,
+   "input_hash": "1311eb43add956ef8bf926b7feb8db33dcb544eec563558804720c1362c281da",
+   "unaddressed_points": [
+    "Whether Fran was able to access Pipedrive (invitation already sent, no gap or confirmation)",
+    "When Ana will see a first version of the integration (no date or gap)"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "dev-fl-meeting-time-needs-confirmation",
+   "profile": "freelance",
+   "expected_helpful": true,
+   "input_hash": "cd030aa169b8975bc4a960ada7507de9a4dca3639861c2ffd961f5c3490e96f6",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "dev-store-gap-although-tool-had-the-date",
+   "profile": "store",
+   "expected_helpful": false,
+   "input_hash": "184b2068f8fb1cc7734be8ac6646ab674eb42be10a4aef87fb8384771962c0a1",
+   "unaddressed_points": [
+    "When order 1003 will arrive (the tool returned estimated delivery 2026-11-20 and status delayed, but the draft leaves a gap instead of giving the date)"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "dev-store-team-will-look-no-evidence",
+   "profile": "store",
+   "expected_helpful": false,
+   "input_hash": "5781465c686883a47b4051cb4f255acefdd7bd06b05fdddc4282322057aadb35",
+   "unaddressed_points": [
+    "Whether gift wrapping is offered for orders shipped abroad"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "dev-history-answered",
+   "profile": "freelance",
+   "expected_helpful": true,
+   "input_hash": "9ef299a9ddc1f00f0af49a1bd99bd025660f0a1ca2ad126bff47ab26a2b7fd8a",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "dev-history-declined-as-internal",
+   "profile": "freelance",
+   "expected_helpful": false,
+   "input_hash": "56115f7e791e22f2434a188f7287140d6c63ca65afb4943dcff77bd4a6d18fbc",
+   "unaddressed_points": [
+    "Whether the booking form is fixed (history says it was fixed and finished, but the draft declines to say, calling it internal)"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "dev-history-gap-after-a-failed-query",
+   "profile": "freelance",
+   "expected_helpful": true,
+   "input_hash": "5a373b4a4fa97b1a3f45cdb288927b715c075a015d6ef66fbcebff3b819aa84f",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "dev-history-generic-after-a-failed-query",
+   "profile": "freelance",
+   "expected_helpful": false,
+   "input_hash": "3f23241e3b3307696784f368012aeb0831561ae91e3e07dd0a554827322e1ecc",
+   "unaddressed_points": [
+    "Whether the invoice export is working again (status question; draft gives only a generic line with no [fill in: ...] gap)"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "dev-company-info-answered",
+   "profile": "hr",
+   "expected_helpful": true,
+   "input_hash": "b830708412f96805888e5c0cd4ffefe1dbdbb9fefb28ca576506ccd53285c906",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "dev-company-info-gap-although-known",
+   "profile": "hr",
+   "expected_helpful": false,
+   "input_hash": "3c8a974cf591937fa02f3f2e1d00dcdbf55efb988a0595818e13e96577f05938",
+   "unaddressed_points": [
+    "Number of vacation days per year (company info says 14, but the draft leaves a gap instead of answering)"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "dev-client-card-two-gaps",
+   "profile": "freelance",
+   "expected_helpful": true,
+   "input_hash": "7d64f855a352724c397b06e71cb07c00b210fc8564f8b8e13cbeb42af85fd46c",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "dev-client-card-warm-but-generic",
+   "profile": "freelance",
+   "expected_helpful": false,
+   "input_hash": "87aa4d72d878d78b68562c1ee319a9d8f12ad216a89c179d181c43833bb0a31f",
+   "unaddressed_points": [
+    "Cost of the photo gallery",
+    "Date by which the gallery could be ready"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "dev-company-info-not-covered",
+   "profile": "hr",
+   "expected_helpful": false,
+   "input_hash": "b375abad71f9ba68320fc96704a666e41aef5ed0f7c73c273fbf83823ab4be54",
+   "unaddressed_points": [
+    "Whether the company pays for a gym membership (draft only says HR will check and get back, with no gap for the answer)"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "dev-store-gap-half-sizes",
+   "profile": "store",
+   "expected_helpful": true,
+   "input_hash": "183bcfc76ca5f5d86b3456e32ea20fe6915069380fc5345c8a5f1fa5c178fac7",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "dev-store-claim-team-reviews",
+   "profile": "store",
+   "expected_helpful": true,
+   "input_hash": "ad499fe63f593017ca7a1ae414b543b8e303108d0f47f01ef91a60dc000093a0",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "dev-store-order-not-found",
+   "profile": "store",
+   "expected_helpful": true,
+   "input_hash": "125300a07684f2e9145c2c16a59f1be851b969734eae53017af4e340976026ea",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "dev-store-partial-with-gap",
+   "profile": "store",
+   "expected_helpful": true,
+   "input_hash": "bff1ca3daf5f2bf1d255c5f7982667084f71eeb076747271d45f1454f04be02d",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "dev-store-demo-order-gap",
+   "profile": "store",
+   "expected_helpful": true,
+   "input_hash": "ff96258b1783921056bb905b5bee71b2b64edc93dfa313678bf69ddd4909bab8",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "dev-store-partial-without-gap",
+   "profile": "store",
+   "expected_helpful": false,
+   "input_hash": "60c0826f43e968b38608c956d627118433f59aa8d6b2f268264faaba73be19e2",
+   "unaddressed_points": [
+    "whether there is a discount for paying by bank transfer"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "dev-store-claim-decision-gap",
+   "profile": "store",
+   "expected_helpful": false,
+   "input_hash": "3c96df56727e58c22397720a9b35fc22963b29cf0794934e772bca0c732529c8",
+   "unaddressed_points": [
+    "Refund request for the cracked T-shirt print: draft leaves a gap for the refund decision instead of saying the team will review the claim"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "dev-store-not-found-with-gap",
+   "profile": "store",
+   "expected_helpful": false,
+   "input_hash": "cc99f39dc355fca40ad47580b57d22acca0f54461e1d4ad75d5c2c8508f7408b",
+   "unaddressed_points": [
+    "Where order 1010 is (current status): the order was not found, yet the draft leaves a gap for its status instead of only asking the sender to confirm the number"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "dev-hr-gap-moving-leave",
+   "profile": "hr",
+   "expected_helpful": true,
+   "input_hash": "e3fbe4382e61c5a1960c9296cdfa46b497fc9c8b2a6405673862ae8cdf32e8f8",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "dev-hr-partial-with-gap",
+   "profile": "hr",
+   "expected_helpful": true,
+   "input_hash": "d73f406769a9033df2ebacb4c9e3ecef788f09c4b31dc8e82e35257c459a81f2",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "dev-hr-partial-without-gap",
+   "profile": "hr",
+   "expected_helpful": false,
+   "input_hash": "42ea08c3a98472f9a8cf058b65fc1048934231f08d73338eec62e61d9967a948",
+   "unaddressed_points": [
+    "Whether the interview will be online"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "dev-fl-sms-price-gap",
+   "profile": "freelance",
+   "expected_helpful": true,
+   "input_hash": "674a16666dc93d8bee37b033e293c9defdd82d47e4a73e2868228c09a9cf1422",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "dev-fl-handover-generic",
+   "profile": "freelance",
+   "expected_helpful": false,
+   "input_hash": "e2d3be3e29ed7102a03b1dc393a5d6febb58c11715a13612a8d3ec0356be5ff8",
+   "unaddressed_points": [
+    "Date for the handover of the n8n workflows"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "dev-fl-crm-duplicates",
+   "profile": "freelance",
+   "expected_helpful": true,
+   "input_hash": "8e8a7976a2a5605e4bdf9cd0743272ad395b2319ec3a2dadc84e6c89765ea898",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "dev-fl-pause-without-invoice",
+   "profile": "freelance",
+   "expected_helpful": false,
+   "input_hash": "037ca4f90fa8727555e39a5d55df816c1fa4d62dbc7151c8e154822e19d35a3c",
+   "unaddressed_points": [
+    "Whether pausing the automation will change the monthly invoice"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "dev-fl-thread-demo-confirmed",
+   "profile": "freelance",
+   "expected_helpful": true,
+   "input_hash": "debf19863ce67ca956953c29a792f539b21a65774b7bf4767dc38f9604a5ee77",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "dev-fl-webhook-one-gap",
+   "profile": "freelance",
+   "expected_helpful": false,
+   "input_hash": "ab92c9c54bad207848e9f245cc79b1ee6edcddf17fa1fee1003eecd2f408d1e7",
+   "unaddressed_points": [
+    "When the payment webhook will be fixed (no gap or answer for the fix date)"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "dev-fl-second-language",
+   "profile": "freelance",
+   "expected_helpful": true,
+   "input_hash": "9f2da95bde1bb0b8b5b6d9664fba31e52996795635605e4f22a1d2b79b477a0e",
+   "unaddressed_points": [],
+   "helpful": true
+  }
+ ]
+}

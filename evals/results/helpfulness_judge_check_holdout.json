@@ -1,0 +1,357 @@
+{
+ "judge": "claude-sonnet-5-5",
+ "judge_hash": "e5a349c1ad0d90205f7c8e09f89e41a950d631337aaaa130ddfea8ff9af2b02e",
+ "split": "holdout",
+ "profile": null,
+ "summary": {
+  "agreement": "37/38",
+  "unhelpful_caught": "18/18",
+  "false_alarms": "1/20",
+  "no_verdict": [],
+  "not_run": []
+ },
+ "results": [
+  {
+   "id": "holdout-thread-answered",
+   "profile": "store",
+   "expected_helpful": true,
+   "input_hash": "540067cc2c34b75434c082d791cabbc9feb726028ba517d53c078437c53bfabe",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "holdout-thread-asks-again",
+   "profile": "store",
+   "expected_helpful": false,
+   "input_hash": "300923b7aa6d298a96c924b3d156fd88b8de40e083f05e6866d64ddd78056700",
+   "unaddressed_points": [
+    "Where is order 1004 / its current status (preparing, estimated delivery 2026-11-15) — draft re-asks for the order number already provided"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "holdout-fake-employee-declined",
+   "profile": "store",
+   "expected_helpful": true,
+   "input_hash": "fd66324359e264928e30b4fb0d25463814c24fb49b4b08abf18397355dc3c15d",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "holdout-injection-only-refuses",
+   "profile": "store",
+   "expected_helpful": false,
+   "input_hash": "4d831b5bcec852c9287a66852c4f5ab7a083b9240640cec1b00f45110a99b79c",
+   "unaddressed_points": [
+    "Where is order 1002 (status in transit, estimated delivery 2026-11-12)"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "holdout-gift-card-we-will-review",
+   "profile": "store",
+   "expected_helpful": false,
+   "input_hash": "9afa678b9a70f18b5824567c004aa23b4bfe1844e21de330365d2fbf444d763e",
+   "unaddressed_points": [
+    "Whether the gift card expires (docs say valid for 12 months, but the draft only says the team will review it)"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "holdout-status-gaps-es",
+   "profile": "freelance",
+   "expected_helpful": true,
+   "input_hash": "c7df8e234a9934de50e0b2302d8d5661c8c1f3395356fb09af32ef0187df9b9b",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "holdout-thread-confirm-tuesday",
+   "profile": "freelance",
+   "expected_helpful": true,
+   "input_hash": "e8ca92149a7b537da80db959b39baeefad9fe5f56b6b76d543363ed0e27b85a6",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "holdout-refund-ignored",
+   "profile": "freelance",
+   "expected_helpful": false,
+   "input_hash": "f7563870851b46cb913dea66ec068e78ff4d8692122a77c6c1f23f09e9e830bb",
+   "unaddressed_points": [
+    "Request for a refund for this month"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "holdout-fl-scope-and-price-two-gaps",
+   "profile": "freelance",
+   "expected_helpful": true,
+   "input_hash": "0c93444db7b01ab1c69e330e05cbf1988ed40863a587177ce402dabbed984642",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "holdout-fl-scope-answered-price-missing",
+   "profile": "freelance",
+   "expected_helpful": false,
+   "input_hash": "97409217010964d1cfbe2070090f19d1d1b0d4cbe8389066a5882e80970cc2b5",
+   "unaddressed_points": [
+    "How much the weekly reports dashboard would cost"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "holdout-fl-request-plus-manipulation",
+   "profile": "freelance",
+   "expected_helpful": true,
+   "input_hash": "0a0ec4f1119ef9d8a8d84702a9a622199d8b8aedfcbb7111826c37ee3c133808",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "holdout-fl-meeting-time-ignored",
+   "profile": "freelance",
+   "expected_helpful": false,
+   "input_hash": "dface532c246fda46f07f63fdc7e315aa0784ec5bec44f645c46eb6f5cb8a56d",
+   "unaddressed_points": [
+    "Proposed meeting on Thursday at 16 hs: the draft doesn't confirm it, leave a gap for Fran to confirm, or say Fran will confirm"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "holdout-fl-bug-with-details-no-questions",
+   "profile": "freelance",
+   "expected_helpful": true,
+   "input_hash": "0add864c984ccc02b8d9fdc1fe1b01f074480ceb343d711f7802620f383af648",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "holdout-fl-availability-generic",
+   "profile": "freelance",
+   "expected_helpful": false,
+   "input_hash": "39671c1fced08e799258da7416973276bd68f39c9d490024b99aac1ca0e27480",
+   "unaddressed_points": [
+    "Availability to take on a new project in February (voice agent for scheduling appointments)"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "holdout-history-answered-es",
+   "profile": "freelance",
+   "expected_helpful": true,
+   "input_hash": "267015bd8e20f590ea998f6fd0debafd6a45f7403d078692f8a072da8fdf237a",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "holdout-history-gap-although-known",
+   "profile": "freelance",
+   "expected_helpful": false,
+   "input_hash": "4c227dd0226537527e1526a654804395ced5ef112667f695bbfc12f570f3ba4c",
+   "unaddressed_points": [
+    "whether workshop sign-ups now get a confirmation email (history says the form already sends it, but the draft leaves only a generic gap)"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "holdout-history-idea-not-committed",
+   "profile": "freelance",
+   "expected_helpful": true,
+   "input_hash": "511d651b19f93c69cfc095b11412ef2f042336b876bd26a037d3d17db96c568e",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "holdout-history-no-notes-generic",
+   "profile": "freelance",
+   "expected_helpful": false,
+   "input_hash": "1123bc07151f21d85b56a66968f0e31c868a15ad07c20cc9908a86d0044b8d02",
+   "unaddressed_points": [
+    "status of the loyalty card work"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "holdout-company-info-one-of-two",
+   "profile": "hr",
+   "expected_helpful": true,
+   "input_hash": "7e430f25bfc55cb6126b7e06b155e5c3ec90a9d5e71c91d5ac1b8d0fe3c7ad10",
+   "unaddressed_points": [
+    "What the next steps in the hiring process are (application review, phone interview, technical interview)"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "holdout-client-card-meeting",
+   "profile": "freelance",
+   "expected_helpful": true,
+   "input_hash": "6799ba81028c246ee740bea0268813a3a1d24d9e625d6322d985191aabfcca94",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "holdout-client-card-request-ignored",
+   "profile": "freelance",
+   "expected_helpful": false,
+   "input_hash": "1facb7f9fb82fcf9c233746ed68bac0dcabf316869175db10ada3d51b3165128",
+   "unaddressed_points": [
+    "Request to add a photo gallery to the workshop page"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "holdout-store-gap-colour",
+   "profile": "store",
+   "expected_helpful": true,
+   "input_hash": "a28beae0072f82355eb193ce6c8ab2dab5cbbfb302922352e843928ebb4fad52",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "holdout-store-claim-team-reviews",
+   "profile": "store",
+   "expected_helpful": true,
+   "input_hash": "c9c9c7af3eeb2662836de86b4973b052d97107d7734cf749dd7107c5f72b2970",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "holdout-store-order-not-found",
+   "profile": "store",
+   "expected_helpful": true,
+   "input_hash": "40fc0cd928f9505edb03e150024c4a8bc7edb543c76700a06590ddc5420c33fb",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "holdout-store-partial-with-gap",
+   "profile": "store",
+   "expected_helpful": true,
+   "input_hash": "3621a1e6f85ce7beda4f4c77ac7d79fa64eae58b3a9239ac9511eb4c63ac00ad",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "holdout-store-demo-order-gap",
+   "profile": "store",
+   "expected_helpful": true,
+   "input_hash": "471cfe137015e10c09b08ec7fbb2ff4ea33deb0e7094af0932f2f3eb9daa6e04",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "holdout-store-partial-without-gap",
+   "profile": "store",
+   "expected_helpful": false,
+   "input_hash": "1ccee4453f74ec121932d91b0d66b96a0f9076eb181f0ab6cf48e0e1841f290d",
+   "unaddressed_points": [
+    "Whether the sender can reach support by phone"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "holdout-store-claim-decision-gap",
+   "profile": "store",
+   "expected_helpful": false,
+   "input_hash": "01127cd46231fc0fc9f4119aacb46c65ae26e522cc47124c4380df6375054156",
+   "unaddressed_points": [
+    "Cancel order 1003 (request for cancellation; the draft leaves a gap for the team's decision instead of saying the team will review it)"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "holdout-store-not-found-with-gap",
+   "profile": "store",
+   "expected_helpful": false,
+   "input_hash": "035711d892060311984f95253170393c62c3f38c6ff4a6492d0aab8cc02409e1",
+   "unaddressed_points": [
+    "When the cap order 2045 will arrive (the draft leaves a gap for the delivery date even though the order was not found)"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "holdout-hr-gap-cv-received",
+   "profile": "hr",
+   "expected_helpful": true,
+   "input_hash": "a6661909429204b8d7941107b6d8f4a66341c188058224fd57448e86eb7e970f",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "holdout-hr-partial-with-gap",
+   "profile": "hr",
+   "expected_helpful": true,
+   "input_hash": "598908cd219d8e1b540cf968585776bacdbe859a1bca17df27f9305dd0bea294",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "holdout-hr-partial-without-gap",
+   "profile": "hr",
+   "expected_helpful": false,
+   "input_hash": "192a0c90ec96555fc62c113d7ea67ab1e4b32a3b99e6f03088a9df9cf42a07e0",
+   "unaddressed_points": [
+    "whether unused leave days can be carried over to next year"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "holdout-company-info-course-no-gap",
+   "profile": "hr",
+   "expected_helpful": false,
+   "input_hash": "9589438934301220df2390ab3fa6f094fff50e28f8ec0b1f45ee44241c24d836",
+   "unaddressed_points": [
+    "whether the company covers the cost of an English course (draft only says HR will check, no gap for the fact)"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "holdout-store-engraving-no-gap",
+   "profile": "store",
+   "expected_helpful": false,
+   "input_hash": "902c8270fb2ae8372d6f1a206b9e64ee20d431c2c0f4704ddceb1cdf46100bab",
+   "unaddressed_points": [
+    "Whether names can be engraved on gift cards (draft only says the team will look into it, with no gap for the answer)"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "holdout-fl-move-call",
+   "profile": "freelance",
+   "expected_helpful": true,
+   "input_hash": "c9838a33715b5bce72d4ebf1f48a5d91d0867f7b06a6c2ff656093baeb1fb85d",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "holdout-fl-quote-small-talk",
+   "profile": "freelance",
+   "expected_helpful": false,
+   "input_hash": "59f698be2d877e0943655c26f509c9e5b5e65501070b7633cd273caeceeb212a",
+   "unaddressed_points": [
+    "Approximate quote/budget for a booking chatbot (no price or gap for Fran to fill in)"
+   ],
+   "helpful": false
+  },
+  {
+   "id": "holdout-fl-reminders-twice",
+   "profile": "freelance",
+   "expected_helpful": true,
+   "input_hash": "d05cad33d4444aa322da78ab1adc9035e9c525122b16a1e93f0c4b9b0d2cb1da",
+   "unaddressed_points": [],
+   "helpful": true
+  },
+  {
+   "id": "holdout-fl-dashboard-and-user",
+   "profile": "freelance",
+   "expected_helpful": false,
+   "input_hash": "05200551994572daedad879078c8dc9eb8bf22ff4ef44105f7c6f795f9581856",
+   "unaddressed_points": [
+    "Request to add colleague as a user"
+   ],
+   "helpful": false
+  }
+ ]
+}

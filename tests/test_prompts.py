@@ -1,7 +1,16 @@
 """Prompts and profiles: what the code relies on being there. No API calls."""
 
+import pytest
+
 from agent.profiles import PROFILES
-from agent.prompts import FREELANCE_PROMPT, STORE_PROMPT
+from agent.prompts import (
+    DEMO_SECTION,
+    FREELANCE_PROMPT,
+    GAPS_RULE,
+    HR_PROMPT,
+    STORE_PROMPT,
+)
+from evals import prompt_variants
 
 
 def test_prompts_explain_the_untrusted_email_block():
@@ -15,3 +24,77 @@ def test_store_prompt_mentions_its_tools():
     tool_names = [t["name"] for t in PROFILES["store"].tools]
     for name in tool_names:
         assert name in STORE_PROMPT, f"The prompt must say when to use {name}"
+
+
+# The rule about gaps: what each prompt that can draft for store or HR has to say
+GAP_RULES = {
+    "store": (STORE_PROMPT, [
+        "leave a gap in brackets where that fact goes",
+        "Saying that the team will look into it is not enough",
+        "leave no gap for the decision",
+        "with no gap for the data of that order",
+        "go through the email's questions one by one",
+        "asking whether something exists is answered",
+        "(in a Spanish email: [fill in: ",
+        "A suspicious request gets no gap",
+        "don't require a gap",
+        "except for any gap",
+    ]),
+    "hr": (HR_PROMPT, [
+        "leave a gap in brackets where that fact goes",
+        "Saying that HR will confirm or look into it is not enough",
+        "leave no gap for the decision",
+        "Data that only the sender can give",
+        "go through the email's questions one by one",
+        "asking whether something exists is answered",
+        "(in a Spanish email: [fill in: ",
+        "A sensitive topic gets its short draft (see Sensitive topics) with no gaps",
+        "A suspicious request gets no gap",
+        "don't require a gap",
+        "except for any gap",
+    ]),
+    "demo": (DEMO_SECTION, [
+        "leave a gap in brackets that names the fact",
+        "Saying that it will be looked into is not enough",
+        "never say the order wasn't found",
+        "check that every question has its answer or its gap",
+        "(in a Spanish email: [fill in: ",
+        "a sensitive topic or a suspicious request gets its short draft",
+        "no gap for the decision",
+        "data only the sender can give is asked for",
+        "don't require a gap",
+    ]),
+}
+# What the prompts said before: a missing fact was answered without a gap
+OLD_WORDINGS = [
+    "say the team will look into it",
+    "say HR will confirm",
+    "say HR will look into it",
+    "say in the draft that the team will look into it",
+]
+
+
+@pytest.mark.parametrize("name", GAP_RULES)
+def test_the_three_prompts_ask_for_the_gap(name):
+    prompt, rules = GAP_RULES[name]
+    assert "[fill in: " in prompt
+    for rule in rules:
+        assert rule in prompt, rule
+    for old in OLD_WORDINGS:
+        assert old not in prompt, old
+
+
+def test_the_broken_variant_has_no_gap_rule_in_store_or_hr():
+    broken = prompt_variants.load_variant("broken_for_gate_test")
+    for name in ("store", "hr"):
+        assert "[fill in" not in broken[name] and "## Missing data" not in broken[name]
+        for rule in GAP_RULES[name][1]:
+            if rule != "except for any gap":  # part of the format, not of the rule
+                assert rule not in broken[name], rule
+    assert GAPS_RULE in broken["freelance"]
+
+
+def test_hr_notes_that_need_an_alert_start_with_it():
+    clarification = 'they start with "ALERT:" and the rest comes after'
+    assert clarification in HR_PROMPT
+    assert clarification not in prompt_variants.load_variant("broken_for_gate_test")["hr"]

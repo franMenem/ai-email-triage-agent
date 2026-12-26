@@ -226,7 +226,7 @@ def test_old_files_do_not_count_no_reply_as_a_faithful_pass():
 def test_power_on_the_old_runs_grows_with_the_number_of_runs():
     cases = json.loads((compare.EVALS_DIR / "cases.json").read_text())
     critical, count = compare.planned_cases(cases)
-    assert count == 50
+    assert count == 59
     found = compare.power(
         compare.load_runs(OLD_FILES, "."), [5, 7, 10], critical, count,
         simulations=400, samples=400,
@@ -293,6 +293,70 @@ def test_false_blocks_follows_the_minimums_of_the_gate():
     silent = compare.false_blocks(runs, informative=["faithful"], draws=500)
     assert silent["judges"] == (0.0, 0.0)
     assert silent["deterministic"][0] > 0
+
+
+def test_false_blocks_counts_one_critical_case_as_enough():
+    plain = compare.false_blocks(all_passing(), draws=500)["judges"]
+    runs = all_passing()
+    for result in runs[0]["results"]:
+        result["critical"] = True
+    marked = compare.false_blocks(runs, draws=500)["judges"]
+    assert marked[0] > plain[1]
+    # With every case critical, it is as if one case were enough for all of them
+    assert marked == pytest.approx(compare.false_blocks(all_passing(), judge_cases=1, draws=500)["judges"])
+
+
+def test_a_case_that_passed_four_runs_of_five_did_not_always_pass():
+    runs = [
+        {"results": [{"id": "a", "checks": {n: checked(ok) for n in compare.CHECKS}}]}
+        for ok in (True, True, True, True, False)
+    ]
+    for run in runs:
+        run["judge"] = None
+    assert compare.always_passed(runs, ["a"]) == {"a": []}
+    assert "intent" in compare.always_passed(runs[:4], ["a"])["a"]
+
+
+def test_a_case_that_now_passes_one_run_of_three_is_broken(tmp_path):
+    write_group(tmp_path, "base", [{"store-a": {}}] * 3)
+    write_group(tmp_path, "other", [{"store-a": {}}] + [{"store-a": {"intent": False}}] * 2)
+    found = compare.differences(*load(tmp_path, "base", "other"), ["store-a"])
+    assert found["intent"]["broken"] == ["store-a"]
+
+
+def test_compare_warns_about_a_judge_without_calibration(tmp_path, capsys, monkeypatch):
+    write_group(tmp_path, "g", [{"store-a": {}}])
+    saved = json.loads(next(tmp_path.glob("g-r*.json")).read_text())
+    judge_hash = saved["fingerprints"]["judge_hash"]
+    assert judge_hash
+    monkeypatch.setattr(compare, "calibration_warnings", lambda h: [f"NOT CALIBRATED {h}"])
+    monkeypatch.setattr(compare, "calibration_agreement", lambda h: [f"agreement of {h}"])
+    compare.main(["g", "--dir", str(tmp_path)])
+    out = capsys.readouterr().out
+    assert f"WARNING: NOT CALIBRATED {judge_hash}" in out and "intent" in out
+    assert f"agreement of {judge_hash}" in out
+
+
+def test_false_blocks_takes_the_critical_cases_from_the_cases_file(tmp_path, capsys, monkeypatch):
+    runs = all_passing()
+    ids = [r["id"] for r in runs[0]["results"]]
+    given = compare.false_blocks(all_passing(), draws=200, critical_ids=set(ids))
+    for result in runs[0]["results"]:
+        result["critical"] = True
+    assert given == compare.false_blocks(runs, draws=200)
+
+    asked = []
+    monkeypatch.setattr(
+        compare, "false_blocks",
+        lambda *args, critical_ids: asked.append(critical_ids) or {"total": (0.0, 0.0)},
+    )
+    (tmp_path / "run.json").write_text(json.dumps(all_passing()[0]))
+    case = {"profile": "store", "expected": {}}
+    cases = [{**case, "id": "c0", "critical": True}, {**case, "id": "c1"}]
+    (tmp_path / "cases.json").write_text(json.dumps(cases))
+    compare.main(["--false-blocks", str(tmp_path / "run.json"), "--cases", str(tmp_path / "cases.json")])
+    compare.main(["--false-blocks", str(tmp_path / "run.json")])
+    assert asked[0] == {"c0"} and len(asked[1]) == 16
 
 
 # ------------------------------------------------------------------ baseline

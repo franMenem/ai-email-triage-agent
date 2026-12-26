@@ -154,6 +154,33 @@ def test_the_judges_need_three_cases_at_once(monkeypatch, tmp_path):
     assert run_gate(tmp_path, baseline(judge_cases=4)) == gate.APPROVED
 
 
+@pytest.mark.parametrize("critical, code", [(True, gate.REGRESSION), (False, gate.APPROVED)])
+def test_one_confirmed_judged_check_blocks_only_in_a_critical_case(monkeypatch, tmp_path, critical, code):
+    fakes = Fakes(monkeypatch)
+    cases = [CASES[0], {**CASES[1], "critical": True} if critical else CASES[1], *CASES[2:]]
+    fakes.invented = {"case-b": 3}
+    assert run_gate(tmp_path, baseline(cases), cases) == code
+    assert "`case-b`" in summary(tmp_path)
+    # One repeat confirms a critical case; the other isn't paid
+    assert fakes.asked[4:] == ["case-b"] * (1 if critical else 2)
+
+
+def test_a_critical_case_that_cannot_be_measured_is_not_an_approval(monkeypatch, tmp_path):
+    fakes = Fakes(monkeypatch)
+    cases = [{**CASES[0], "critical": True}, *CASES[1:]]
+    fakes.mute = {"case-a"}
+    assert run_gate(tmp_path, baseline(cases), cases) == gate.UNMEASURED
+
+
+def test_the_report_warns_about_a_judge_without_calibration(monkeypatch, tmp_path):
+    Fakes(monkeypatch)
+    monkeypatch.setattr(run_evals, "calibration_warnings", lambda judge_hash: ["NOT CALIBRATED"])
+    monkeypatch.setattr(run_evals, "calibration_agreement", lambda judge_hash: [judge_hash])
+    assert run_gate(tmp_path, baseline()) == gate.APPROVED
+    assert "- WARNING: NOT CALIBRATED" in summary(tmp_path)
+    assert f"- {run_evals.judge_hash(JUDGE)}" in summary(tmp_path)
+
+
 def test_pairs_that_did_not_always_pass_and_informative_checks_only_report(monkeypatch, tmp_path):
     fakes = Fakes(monkeypatch)
     base = baseline()

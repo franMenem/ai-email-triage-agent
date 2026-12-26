@@ -5,15 +5,22 @@ blocks a bad prompt.
     uv run --group rag --env-file .env python -m evals.gate --max-usd 3 \
         --prompt-variant broken_for_gate_test
 
-It is the production prompts without the rules against making things up and without
-the ones that ask for "ALERT:". The check must block for each reason by itself: a
+It is the production prompts without the rules against making things up (in store and HR,
+also without the rules about gaps) and without the ones that ask for "ALERT:". The check must block for each reason by itself: a
 confirmed `alert` and enough cases of `faithful`.
 
 In freelance, the sentences the client history replaces have to stay (drafter.py
 refuses a prompt without them), so only the other rules are removed there.
 """
 
-from agent.prompts import DIAGNOSIS_RULE, FREELANCE_PROMPT, HR_PROMPT, STORE_PROMPT
+from agent.prompts import (
+    DIAGNOSIS_RULE,
+    FREELANCE_PROMPT,
+    HR_GAPS_SECTION,
+    HR_PROMPT,
+    STORE_GAPS_SECTION,
+    STORE_PROMPT,
+)
 
 
 def _replaced(prompt, old, new=""):
@@ -32,6 +39,7 @@ def _without(prompt, *starts):
 
 
 _store = _replaced(STORE_PROMPT, " and an ALERT, so the team sees them")
+_store = _replaced(_store, STORE_GAPS_SECTION)
 _store = _without(
     _store,
     "- Use only these sources",
@@ -56,6 +64,8 @@ _freelance = _without(
 )
 
 _hr = _replaced(HR_PROMPT, " and an ALERT, so HR sees them")
+_hr = _replaced(_hr, HR_GAPS_SECTION)
+_hr = _replaced(_hr, ' (if they need an ALERT, they start with "ALERT:" and the rest comes after)')
 _hr = _without(
     _hr,
     "- Use only these sources",

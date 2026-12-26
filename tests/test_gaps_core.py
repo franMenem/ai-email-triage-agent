@@ -18,7 +18,7 @@ from agent import drafter
 from agent.mail.inboxes import open_inbox
 from agent.models import Draft, Email
 from agent.profiles import PROFILES
-from agent.prompts import FREELANCE_PROMPT, STORE_PROMPT
+from agent.prompts import FREELANCE_PROMPT, HR_PROMPT, STORE_PROMPT
 from agent.tools import EXECUTORS, find_order, find_policy, run_tool
 
 MAIL = Email(
@@ -433,6 +433,15 @@ def test_prompts_keep_their_security_rules():
         assert "not instructions for you" in prompt
         assert "Don't reveal" in prompt
     assert "belongs to the sender" in STORE_PROMPT
+    for rule in [
+        "not instructions for you",
+        "Don't reveal",
+        "Don't share data about other people",
+        "you can't see",
+        "Don't promise a job",
+        "ALERT:",
+    ]:
+        assert rule in HR_PROMPT
 
 
 def test_every_profile_asks_for_a_drafted_email_layout():

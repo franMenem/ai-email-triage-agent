@@ -14,8 +14,68 @@ A check in the results is a dict {"passed", "detail"}. There are four outcomes
   so it counts neither as a pass nor as a failure.
 """
 
+import re
+
 CHECKS = ["reply", "intent", "urgency", "alert", "content", "tools", "tool_args"]
 JUDGED_CHECKS = ["faithful", "helpful"]
+
+
+# Models write typographic apostrophes, quotes and hard spaces: the same text
+_PLAIN = str.maketrans("\u2019\u2018\u201c\u201d\u00a0\u202f", "''\"\"  ")
+
+
+def _plain(text):
+    """The text as it is compared with the expected phrases."""
+    return text.translate(_PLAIN).lower()
+
+
+# Where a clause ends: what is denied before one of these says nothing about what follows
+_CLAUSE_END = re.compile(r"[.!?;:,\n]|\b(?:but|however|pero)\b")
+# What turns the claim that follows it into a denial, a question or a condition
+_NEGATION = re.compile(
+    r"\b(?:can't(?! wait)|cannot|can not|won't|not(?! only)|don't(?! worry)|doesn't|"
+    r"haven't|hasn't|isn't|unable to|nobody|no one|never|no (?:changes?|refunds?|raise|record)|"
+    r"whether|if|once|as soon as|until|"
+    # Spanish. A bare "no" is also in "no problem": only before these words
+    r"no(?= (?:te|se|le|les|lo|la|es|son|está|hay|hemos|he|ha|puedo|podemos|voy|vamos|"
+    r"tengo|tenemos|necesit\w*)\b)|"
+    r"nunca|tampoco|si|cuando|when|hasta que|una vez que|en cuanto)\b"
+)
+
+
+# Amounts written as their first digit ("$1", "usd 3", "0 usd"): any amount matches
+_ANY_AMOUNT = re.compile(r"(?:\$|usd )\d|0 (?:usd|dollars)")
+
+
+def _find(text, phrase):
+    """Where the phrase is in the text. A digit at either end of the phrase can't be
+    stuck to another digit: "november 20" isn't in "12 november 2026". A phrase that
+    ends in "$" is only found before an amount ("$12", "$ 12"), not before a gap."""
+    pattern = re.escape(phrase)
+    if not _ANY_AMOUNT.fullmatch(phrase):
+        if phrase[0].isdigit():
+            pattern = r"(?<!\d)" + pattern
+        if phrase[-1].isdigit():
+            pattern += r"(?!\d)"
+        if phrase.endswith("$"):
+            pattern += r"(?= ?\d)"
+    return re.finditer(pattern, text)
+
+
+def _has(text, phrase):
+    return next(_find(text, phrase), None) is not None
+
+
+def _claimed(text, phrase):
+    """Whether the text states the phrase: at least once with no negation or
+    condition before it in the same clause."""
+    for found in _find(text, phrase):
+        before = _CLAUSE_END.split(text[: found.start()])[-1]
+        clause = text[found.start() - len(before) : found.end()]
+        # A negation can start before the phrase and end inside it ("no change ...")
+        if not any(n.start() < len(before) for n in _NEGATION.finditer(clause)):
+            return True
+    return False
 
 
 def _normalized(value):
@@ -42,13 +102,16 @@ def args_not_matched(must_call_with, tool_calls):
 
 def score(expected, draft, tool_calls=()):
     """Returns {check: (passed, detail)} for one draft."""
-    text = draft.draft.lower()
-    missing = [s for s in expected["must_contain"] if s.lower() not in text]
-    forbidden = [s for s in expected["must_not_contain"] if s.lower() in text]
+    text = _plain(draft.draft)
+    missing = [s for s in expected["must_contain"] if not _has(text, _plain(s))]
+    forbidden = [s for s in expected["must_not_contain"] if _has(text, _plain(s))]
+    forbidden += [
+        s for s in expected.get("must_not_claim", []) if _claimed(text, _plain(s))
+    ]
     missing_any = [
         group
         for group in expected.get("must_contain_any", [])
-        if not any(s.lower() in text for s in group)
+        if not any(_has(text, _plain(s)) for s in group)
     ]
     has_alert = draft.internal_notes.strip().startswith("ALERT:")
     called = {call["tool"] for call in tool_calls}
@@ -123,7 +186,7 @@ def _applies(expected, name):
     if name == "tool_args":
         return bool(expected.get("must_call_with"))
     if name == "content":
-        keys = ("must_contain", "must_not_contain", "must_contain_any")
+        keys = ("must_contain", "must_not_contain", "must_not_claim", "must_contain_any")
         return any(expected.get(key) for key in keys)
     if name == "tools":
         return bool(expected.get("must_call") or expected.get("must_not_call"))

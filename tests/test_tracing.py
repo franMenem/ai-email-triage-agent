@@ -4,12 +4,14 @@ content visible when asked, the right observation types, eval scores.
 No network and no real keys: the Langfuse client is a fake that records what it gets.
 """
 
+import ast
 import asyncio
 import json
 import os
 import subprocess
 import sys
 from contextlib import contextmanager
+from pathlib import Path
 from types import SimpleNamespace as NS
 
 import pytest
@@ -348,6 +350,35 @@ def test_the_service_name_is_set_unless_the_host_chose_one(monkeypatch):
         monkeypatch.setattr(tracing, "_client", None)
         os.environ.pop("OTEL_SERVICE_NAME", None)
         os.environ.pop("TRACELOOP_TRACE_CONTENT", None)
+
+
+def test_setup_with_no_arguments_never_sends_content(monkeypatch):
+    from opentelemetry.instrumentation.anthropic import AnthropicInstrumentor
+
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk")
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk")
+    # Set here so that monkeypatch removes what setup() writes
+    monkeypatch.setenv("OTEL_SERVICE_NAME", "x")
+    monkeypatch.setenv("TRACELOOP_TRACE_CONTENT", "true")
+    given = {}
+    monkeypatch.setattr(langfuse, "Langfuse", lambda **kwargs: given.update(kwargs) or object())
+    monkeypatch.setattr(AnthropicInstrumentor, "instrument", lambda self: None)
+    assert tracing.setup() is True
+    assert given["mask_otel_spans"] is tracing._strip_content
+    assert tracing._capture_content is False
+    assert os.environ["TRACELOOP_TRACE_CONTENT"] == "false"
+
+
+@pytest.mark.parametrize("script", ["main.py", "process_inbox.py"])
+def test_real_mailboxes_turn_tracing_on_without_content(script):
+    tree = ast.parse((Path(__file__).parent.parent / script).read_text())
+    calls = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and ast.unparse(node.func) == "tracing.setup"
+    ]
+    (call,) = calls
+    assert not call.args and not call.keywords
 
 
 # ------------------------------------------------------------------ flush

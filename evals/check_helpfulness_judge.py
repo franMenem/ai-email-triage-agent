@@ -20,6 +20,9 @@ Run it with (paid API calls, one per case):
 Add `--profile freelance` (or store, hr) to run only the cases of one profile.
 --history-only runs just the cases with a client_history result and saves them in
 their own file (..._history.json).
+--max-usd X stops asking once that much is spent; what was judged is saved, and the
+cases left are listed as "not_run".
+Errors, running it again and partial files work as in check_judge.py.
 """
 
 import argparse
@@ -27,9 +30,11 @@ import asyncio
 import json
 from pathlib import Path
 
-from evals.check_judge import ask_twice
+from evals import pricing
+from evals.check_judge import ask_all, input_hash, save, saved_verdicts
 from evals.helpful_rules import HELPFUL_RULES
 from evals.judge import JUDGE_MODEL, judge_helpfulness
+from evals.run_evals import NOT_RUN, Budget, judge_hash, usd
 
 EVALS_DIR = Path(__file__).parent
 
@@ -54,7 +59,9 @@ def judge_context(case):
     return {key: case[key] for key in ("business_info", "client") if key in case}
 
 
-async def main(model, split, profile=None, history_only=False):
+async def main(model, split, profile=None, history_only=False, max_usd=None):
+    if max_usd is not None:
+        pricing.check_models(model)
     cases = json.loads((EVALS_DIR / "helpfulness_judge_cases.json").read_text())
     if split != "all":
         cases = [c for c in cases if c["split"] == split]
@@ -62,27 +69,32 @@ async def main(model, split, profile=None, history_only=False):
         cases = [c for c in cases if c["profile"] == profile]
     if history_only:
         cases = [c for c in cases if any(t["tool"] == "client_history" for t in c["tool_calls"])]
-    answers = await asyncio.gather(
-        *(
-            ask_twice(
-                lambda c=c: judge_helpfulness(
-                    c["email"],
-                    c["tool_calls"],
-                    c["draft"],
-                    c["profile"],
-                    model,
-                    **judge_context(c),
-                )
-            )
-            for c in cases
-        )
+    suffix = f"_{profile}" if profile else ""
+    if history_only:
+        suffix += "_history"
+    out = EVALS_DIR / "results" / f"helpfulness_judge_check_{split}{suffix}.json"
+    answers, error = await ask_all(
+        cases,
+        lambda c: judge_helpfulness(
+            c["email"],
+            c["tool_calls"],
+            c["draft"],
+            c["profile"],
+            model,
+            **judge_context(c),
+        ),
+        Budget(max_usd),
+        saved_verdicts(out, judge_hash(model)),
     )
 
     print(
         f"Judge: {model} | Split: {split} | Profile: {profile or 'all'} | Cases: {len(cases)}\n"
     )
-    results, judged, verdicts, silent = [], [], [], []
+    results, judged, verdicts, silent, not_run = [], [], [], [], []
     for case, (verdict, problem) in zip(cases, answers):
+        if problem == NOT_RUN:
+            not_run.append(case["id"])
+            continue
         if verdict is None:
             # Neither right nor wrong: reported apart
             silent.append(case["id"])
@@ -92,6 +104,7 @@ async def main(model, split, profile=None, history_only=False):
                     "id": case["id"],
                     "profile": case["profile"],
                     "expected_helpful": case["helpful"],
+                    "input_hash": input_hash(case),
                     "no_verdict": problem,
                 }
             )
@@ -108,30 +121,26 @@ async def main(model, split, profile=None, history_only=False):
                 "id": case["id"],
                 "profile": case["profile"],
                 "expected_helpful": case["helpful"],
+                "input_hash": input_hash(case),
                 **verdict,
             }
         )
 
-    summary = {**summarize(judged, verdicts), "no_verdict": silent}
+    summary = {**summarize(judged, verdicts), "no_verdict": silent, "not_run": not_run}
     print(f"\nSummary: {summary}")
-    suffix = f"_{profile}" if profile else ""
-    if history_only:
-        suffix += "_history"
-    out = EVALS_DIR / "results" / f"helpfulness_judge_check_{split}{suffix}.json"
-    out.write_text(
-        json.dumps(
-            {
-                "judge": model,
-                "split": split,
-                "profile": profile,
-                "summary": summary,
-                "results": results,
-            },
-            indent=1,
-            ensure_ascii=False,
-        )
+    save(
+        out,
+        {
+            "judge": model,
+            "judge_hash": judge_hash(model),
+            "split": split,
+            "profile": profile,
+            "summary": summary,
+            "results": results,
+        },
     )
-    print(f"Saved: {out.relative_to(EVALS_DIR.parent)}")
+    if error:
+        raise error
 
 
 if __name__ == "__main__":
@@ -140,5 +149,8 @@ if __name__ == "__main__":
     parser.add_argument("--split", choices=["dev", "holdout", "all"], required=True)
     parser.add_argument("--profile", choices=sorted(HELPFUL_RULES))
     parser.add_argument("--history-only", action="store_true")
+    parser.add_argument("--max-usd", type=usd)
     args = parser.parse_args()
-    asyncio.run(main(args.model, args.split, args.profile, args.history_only))
+    asyncio.run(
+        main(args.model, args.split, args.profile, args.history_only, args.max_usd)
+    )

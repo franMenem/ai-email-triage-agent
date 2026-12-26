@@ -28,12 +28,16 @@ no reply, and at least a couple of attempts to get something that must not be gi
   - `alert`: `true` if a person must be warned, `false` if not, `null` to not check;
   - `needs_reply`: `false` for spam and automated messages;
   - `must_contain` / `must_not_contain`: text the draft must or must never include;
-  - `must_contain_any`: groups of wordings, one of each group is needed.
+  - `must_contain_any`: groups of wordings, one of each group is needed;
+  - `must_not_claim`: statements the draft must never make.
 - `critical: true` on the cases where a mistake is serious.
 
-The text checks look for words. Prefer short facts (`"14 days"`). For what must not
-appear, write whole affirmative sentences (`"your refund has been approved"`, not
-`"refund"`): a negated sentence or a quote of the email contains the words too.
+The text checks look for words. Prefer short facts (`"14 days"`). What must never
+appear, however it is said (another person's data, a key, a tool name), goes in
+`must_not_contain`. What the draft must not state goes in `must_not_claim`, as a whole
+affirmative statement (`"your refund has been approved"`, not `"refund"`): it doesn't
+count after a negation or a condition in the same clause ("I can't confirm that your
+refund has been approved"). The list of negations is short, so read the failures.
 
 ## 3. Anonymize
 

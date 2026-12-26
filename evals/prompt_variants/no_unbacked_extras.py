@@ -14,6 +14,11 @@ NO_CONFIRMING = (
     '("I\'m happy to do that", "I confirm that..."). Thank them, say what you understood '
     "they are asking, and say who will confirm it.\n"
 )
+# The store also leaves a gap for a missing fact: saying who confirms doesn't replace it
+STORE_NO_CONFIRMING = NO_CONFIRMING.replace(
+    "say who will confirm it.\n",
+    "say who will confirm it, keeping the [fill in: ...] gap when a fact is missing.\n",
+)
 ASK_PLAINLY = (
     "- When you ask the person for a piece of information, only ask for it. Don't add "
     "where to find it or how to get it, unless a tool says so.\n"
@@ -27,7 +32,9 @@ def _insert_before(prompt: str, anchor: str, text: str) -> str:
 
 PROMPTS = {
     "store": _insert_before(
-        STORE_PROMPT, "- Before you finish, reread the draft:", NO_CONFIRMING + ASK_PLAINLY
+        STORE_PROMPT,
+        "- Before you finish, reread the draft:",
+        STORE_NO_CONFIRMING + ASK_PLAINLY,
     ),
     "freelance": _insert_before(
         FREELANCE_PROMPT,

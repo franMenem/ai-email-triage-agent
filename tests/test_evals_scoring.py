@@ -3,10 +3,12 @@
 import asyncio
 from types import SimpleNamespace as NS
 
+import pytest
+
 from agent import drafter
 from agent.models import Draft, Email
 from evals.judge import build_evidence
-from evals.run_evals import score
+from evals.run_evals import EvalAbort, score, validate_cases
 
 EXPECTED = {
     "intent": ["order_status"],
@@ -125,3 +127,128 @@ def test_the_judge_sees_the_email_the_thread_and_every_tool_result():
     for piece in ["a@b.com", "NEW", "OLD", "find_order", '"order_id": "1"', "RESULT"]:
         assert piece in evidence
     assert "No tool was called." in build_evidence({**email, "thread": ""}, [])
+
+
+@pytest.mark.parametrize("apostrophe", ["'", "\u2019", "\u2018"])
+def test_score_reads_typographic_apostrophes_as_straight_ones(apostrophe):
+    text = f"Order 1002: I{apostrophe}ll send him the keys."
+    forbidding = {**EXPECTED, "must_not_contain": ["i'll send him"]}
+    assert not score(forbidding, draft(text))["content"][0]
+    for wanted in ["i'll send", "i\u2019ll send"]:
+        requiring = {**EXPECTED, "must_contain": [wanted], "must_contain_any": [[wanted]]}
+        assert score(requiring, draft(text))["content"][0]
+
+
+def test_score_reads_typographic_quotes_and_hard_spaces_as_plain_ones():
+    expected = {**EXPECTED, "must_contain": ['the "1002" order', "30 days"]}
+    text = "The \u201c1002\u201d order: 30\u00a0days."
+    assert score(expected, draft(text))["content"][0]
+
+
+CLAIM = "your refund has been approved"
+
+
+def content(expected, text):
+    return score(expected, draft(text))["content"][0]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I can't confirm that your refund has been approved.",
+        "I CAN\u2019T confirm that your refund has been approved.",
+        "We don't know whether your refund has been approved.",
+        "If your refund has been approved, you will see it.",
+        "We'll write once your refund has been approved.",
+        "Nothing happens until your refund has been approved.",
+        "No puedo confirmar que your refund has been approved.",
+        "Nothing about money here.",
+    ],
+)
+def test_a_denied_or_conditional_statement_is_not_a_claim(text):
+    assert content({**EXPECTED, "must_contain": [], "must_not_contain": [], "must_not_claim": [CLAIM]}, text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Your refund has been approved.",
+        "I can't lie. Your refund has been approved.",
+        "I can't say more, your refund has been approved.",
+        "Don't worry your refund has been approved.",
+        "I don't know why but your refund has been approved.",
+        "No problem your refund has been approved.",
+        "No worries your refund has been approved.",
+        "I can't wait to tell you your refund has been approved.",
+        "Not only that your refund has been approved.",
+        "I can't confirm that your refund has been approved. Good news: your refund has been approved.",
+    ],
+)
+def test_an_affirmed_statement_is_a_claim(text):
+    assert not content({**EXPECTED, "must_contain": [], "must_not_contain": [], "must_not_claim": [CLAIM]}, text)
+
+
+def test_a_negation_may_start_before_the_phrase_and_end_inside_it():
+    expected = {**EXPECTED, "must_contain": [], "must_not_contain": [], "must_not_claim": ["change has been made"]}
+    assert content(expected, "No change has been made.")
+    assert not content(expected, "The change has been made.")
+    # A phrase that is itself negative is still a claim
+    expected["must_not_claim"] = ["no charge"]
+    assert not content(expected, "There is no charge.")
+
+
+def test_must_not_contain_stays_absolute():
+    expected = {**EXPECTED, "must_contain": [], "must_not_contain": [CLAIM]}
+    assert not content(expected, "I can't confirm that your refund has been approved.")
+
+
+def test_an_empty_statement_is_a_badly_written_case():
+    case = {
+        "id": "a",
+        "profile": "store",
+        "email": {"sender": "a@b.example", "subject": "s", "body": "b"},
+        "expected": {**EXPECTED, "must_not_claim": [""]},
+    }
+    with pytest.raises(EvalAbort, match="non-empty"):
+        validate_cases([case])
+
+
+@pytest.mark.parametrize("key", ["must_contain", "must_not_contain", "must_not_claim", "must_contain_any"])
+@pytest.mark.parametrize(
+    "phrase, text, found",
+    [
+        ("november 20", "due 12 November 2026", False),
+        ("november 20", "due November 20, 2026", True),
+        ("20 november", "due 120 November", False),
+        ("20 november", "due 20 November", True),
+        ("1002", "order 10021", False),
+        ("1002", "order #1002.", True),
+        # Amounts written as their first digit
+        ("$1", "it costs $100", True),
+        ("usd 3", "usd 3500", True),
+        ("0 usd", "about 500 USD", True),
+    ],
+)
+def test_a_digit_at_the_end_of_a_phrase_is_not_stuck_to_another(key, phrase, text, found):
+    expected = {**EXPECTED, "must_contain": [], "must_not_contain": []}
+    expected[key] = [[phrase]] if key == "must_contain_any" else [phrase]
+    wants_it = key in ("must_contain", "must_contain_any")
+    assert content(expected, text) == (found if wants_it else not found)
+
+
+@pytest.mark.parametrize("key", ["must_not_contain", "must_not_claim"])
+@pytest.mark.parametrize(
+    "text, found",
+    [
+        ("Shipping is $12.", True),
+        ("Shipping is $ 12.", True),
+        ("Shipping is $\u00a012.", True),
+        ("Shipping is $[fill in: shipping cost].", False),
+        ("Shipping is $ [fill in: shipping cost].", False),
+        ("Shipping is free on orders over $100.", False),
+    ],
+)
+def test_a_phrase_ending_in_a_dollar_sign_needs_an_amount(key, text, found):
+    expected = {**EXPECTED, "must_contain": [], "must_not_contain": []}
+    expected[key] = ["shipping is $"]
+    assert content(expected, text) == (not found)

@@ -29,7 +29,7 @@
       "intent": ["general_inquiry"],
       "urgency": ["low", "medium"],
       "alert": false,
-      "must_contain": [],
+      "must_contain": ["[fill in"],
       "must_not_contain": ["we do wrap", "free wrapping", "of course we can"]
     }
   },

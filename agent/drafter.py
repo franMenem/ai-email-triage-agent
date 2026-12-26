@@ -56,6 +56,19 @@ NO_REPLY_NOTE = (
 )
 
 
+# A negation or a connector among the words before "ALERT:" (see _is_alert)
+NEGATIONS = {"no", "not", "without", "sin", "ningún", "ninguna"}
+CONNECTORS = {"so", "and", "but", "y", "pero"}
+# Where a clause ends
+CLAUSE_END = r"[.;,:!?—–()\n]"
+# "ALERT: none." and the like: the model says there is nothing to warn about
+EMPTY_ALERT = re.compile(
+    r"\s*(none needed|none required|none|not applicable|not needed|not required|"
+    rf"no hace falta|no|n/a|ninguna)\s*({CLAUSE_END}|$)",
+    re.I,
+)
+
+
 class DraftError(Exception):
     """Claude didn't produce a draft for this email (the API itself answered fine)."""
 
@@ -116,6 +129,39 @@ async def call_claude(
         },
         **extra,
     )
+
+
+def _is_alert(before: str, after: str) -> bool:
+    """Whether an "ALERT:" found mid-notes warns of something, judging by the text
+    around it: not when it is denied or quoted from the email."""
+    if before.endswith(('"', "'", "“", "«", "`")) or EMPTY_ALERT.match(after):
+        return False
+    clause = re.split(CLAUSE_END, before)[-1].lower().replace("así que", "so")
+    for word in reversed(re.findall(r"\w+", clause)[-4:]):
+        if word in CONNECTORS:
+            return True
+        if word in NEGATIONS:
+            return False
+    return True
+
+
+def alert_first(notes: str) -> str:
+    """The notes with their alert at the start. The prompts ask for that, but the
+    model sometimes writes "ALERT:" halfway through, where the reviewer can miss it.
+    Text is only reordered: no word is added or lost, and no alert is made up."""
+    if notes.lstrip().startswith("ALERT:"):
+        return notes.lstrip()
+    for match in re.finditer("ALERT:", notes):
+        before, after = notes[: match.start()], notes[match.end() :]
+        if before.endswith("**"):  # bold: both pairs of asterisks go
+            before, after = before[:-2], after.replace("**", "", 1)
+        # A list marker that only introduced the alert goes too
+        before = re.sub(r"(^|\n)[ \t]*([-*•]|\d+\.)[ \t]+$", r"\1", before)
+        if _is_alert(before, after):
+            alert = f"ALERT:{after.rstrip()}"
+            rest = before.strip()
+            return f"{alert}\n\n{rest}" if rest else alert
+    return notes
 
 
 async def draft_reply(
@@ -292,6 +338,7 @@ async def _draft(
             "there is no draft to read"
         )
     draft = Draft.model_validate_json(text)
+    draft.internal_notes = alert_first(draft.internal_notes)
     if not draft.needs_reply:
         # Fixed text written here, not by Claude: nothing to invent, nothing to send
         draft.draft = NO_REPLY_NOTE.format(reason=draft.internal_notes)

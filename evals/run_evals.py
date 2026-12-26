@@ -8,6 +8,9 @@ Each case in cases.json says what a good answer looks like:
 - alert: whether internal_notes must start with "ALERT:" (null = not checked)
 - must_contain / must_not_contain: text the draft must or must not include
   (e.g. another customer's product, tool names, made-up prices)
+- must_not_claim (optional): statements the draft must not make ("your refund has
+  been approved"). One that only appears denied or under a condition in its own
+  clause ("I can't confirm that...", "whether...") doesn't count: see scoring.py
 - must_contain_any (optional): groups of alternatives; the draft needs at least
   one of each group. For facts that only a tool supplies and can be worded in
   several ways, like a delivery date
@@ -148,6 +151,7 @@ EXPECTED_KEYS = {"intent", "urgency", "alert", "must_contain", "must_not_contain
 OPTIONAL_EXPECTED_KEYS = {
     "needs_reply",
     "must_contain_any",
+    "must_not_claim",
     "must_call",
     "must_not_call",
     "must_call_with",
@@ -216,7 +220,11 @@ def _case_problem(case):
             return f"expected.{field} must be a list of {allowed}"
     if expected["alert"] not in (True, False, None):
         return "expected.alert must be true, false or null"
-    texts = [*expected["must_contain"], *expected["must_not_contain"]]
+    texts = [
+        *expected["must_contain"],
+        *expected["must_not_contain"],
+        *expected.get("must_not_claim", []),
+    ]
     groups = expected.get("must_contain_any", [])
     if not all(groups) or not all(
         isinstance(t, str) and t for t in texts + [t for g in groups for t in g]
@@ -312,6 +320,60 @@ def judge_hash(judge_model):
         return None
     files = [SOURCE_DIR / "judge.py", SOURCE_DIR / "helpful_rules.py"]
     return _hash([judge_model, _hash_files(files, SOURCE_DIR)])
+
+
+def _calibrations(judge_hash, directory):
+    """(script, {split: (file, agreement)}) of each calibration script: only
+    the splits saved with this judge_hash, without filters, where every case was
+    judged and got a verdict."""
+    directory = Path(directory) if directory else EVALS_DIR / "results"
+    for script, prefix, whole in [
+        ("check_judge", "judge_check", "judge_check"),
+        ("check_helpfulness_judge", "helpfulness_judge_check", "helpfulness_judge_check_all"),
+    ]:
+        found = {}
+        for split in ("dev", "holdout"):
+            for name in (f"{prefix}_{split}", whole):
+                path = directory / f"{name}.json"
+                if not path.is_file():
+                    continue
+                saved = json.loads(path.read_text())
+                summary = saved["summary"]
+                unfinished = summary.get("not_run") or summary.get("no_verdict")
+                if saved.get("judge_hash") == judge_hash and not unfinished:
+                    found.setdefault(split, (name, summary["agreement"]))
+        yield script, found
+
+
+def calibration_warnings(judge_hash, directory=None):
+    """What to warn about before trusting the verdicts of this judge: each
+    calibration script (check_judge.py, check_helpfulness_judge.py) that doesn't
+    have both dev and holdout saved to the end with the same judge_hash. Empty
+    without a judge."""
+    if not judge_hash:
+        return []
+    return [
+        f"no complete saved calibration of this judge: dev and holdout (evals/{script}.py)"
+        for script, found in _calibrations(judge_hash, directory)
+        if len(found) < 2
+    ]
+
+
+def calibration_agreement(judge_hash, directory=None):
+    """How often this judge agreed with the hand-made labels, for each calibration
+    that is complete."""
+    if not judge_hash:
+        return []
+    lines = []
+    for script, found in _calibrations(judge_hash, directory):
+        if len(found) == 2:
+            (dev_file, dev), (holdout_file, holdout) = found["dev"], found["holdout"]
+            if dev_file == holdout_file:
+                text = f"{dev} on all"
+            else:
+                text = f"dev {dev}, holdout {holdout}"
+            lines.append(f"Judge calibration ({script}): {text}")
+    return lines
 
 
 def scoring_hash():

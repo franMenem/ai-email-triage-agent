@@ -12,7 +12,8 @@ baseline asks for (2 of 3, or 3 of 3):
 
 - a deterministic check blocks with one confirmed pair;
 - the judged checks vary too much for that: they block with several cases confirmed
-  at once (3, or what the baseline says);
+  at once (3, or what the baseline says), except in a critical case, where one
+  confirmed judged check blocks alone;
 - checks marked as informative in the baseline never block.
 
 Cases that are new, or whose email or expectations changed, aren't compared: they are
@@ -131,6 +132,7 @@ async def measure(cases, base, concurrency, budget):
     first, missing = await _run(cases, base, concurrency, budget)
     if missing:
         raise _incomplete(missing)
+    critical = _critical(first)
     suspects = {}
     for case_id, result in first.items():
         for name in base["cases"][case_id]["passed_always"]:
@@ -148,21 +150,27 @@ async def measure(cases, base, concurrency, budget):
             for (case_id, name), checks in suspects.items():
                 if case_id in results and case_id not in missing:
                     checks.append(results[case_id]["checks"][name])
-            if decide(suspects, minimums)[0] == REGRESSION:
+            if decide(suspects, minimums, critical)[0] == REGRESSION:
                 return first, suspects
             if missing:
                 raise _incomplete(missing)
     return first, suspects
 
 
-def decide(suspects, minimums):
+def _critical(results):
+    return {case_id for case_id, r in results.items() if r.get("critical")}
+
+
+def decide(suspects, minimums, critical=frozenset()):
     """(exit code, confirmed pairs). A verdict a judge didn't give is neither a pass
-    nor a failure: if it could change the answer, there is no answer."""
+    nor a failure: if it could change the answer, there is no answer. `critical`:
+    the ids of the critical cases."""
 
     def blocks(pairs):
         judged = {case_id for case_id, name in pairs if name in JUDGED_CHECKS}
         deterministic = any(name not in JUDGED_CHECKS for _, name in pairs)
-        return deterministic or len(judged) >= minimums["judge_cases"]
+        enough = len(judged) >= minimums["judge_cases"]
+        return deterministic or enough or bool(judged & critical)
 
     confirmed, possible = [], []
     for pair, checks in suspects.items():
@@ -185,7 +193,7 @@ def report(code, base, first, suspects, confirmed, skipped, budget, variant=None
     state = langfuse_experiment.git_state()
     dirty = " with uncommitted changes" if state["git_dirty"] == "true" else ""
     changed = "changed" if base["code_hash"] != run_evals.code_hash() else "unchanged"
-    critical = {case_id for case_id, r in first.items() if r.get("critical")}
+    critical = _critical(first)
     minimums = base["minimums"]
     lines = [
         f"## Evals gate: {TITLES[code]}",
@@ -197,6 +205,8 @@ def report(code, base, first, suspects, confirmed, skipped, budget, variant=None
     ]
     if variant:
         lines.append(f"- Prompt variant: `{variant}`, not the production prompts")
+    lines += [f"- WARNING: {w}" for w in run_evals.calibration_warnings(base["judge_hash"])]
+    lines += [f"- {line}" for line in run_evals.calibration_agreement(base["judge_hash"])]
 
     def described(pairs):
         # Critical cases first
@@ -212,7 +222,7 @@ def report(code, base, first, suspects, confirmed, skipped, budget, variant=None
 
     lines += _section(
         f"Confirmed ({minimums['fails']} of 3; the judged checks block with "
-        f"{minimums['judge_cases']} cases)",
+        f"{minimums['judge_cases']} cases, or 1 critical case)",
         list(described(confirmed)),
     )
     lines += _section(
@@ -255,7 +265,7 @@ def gate(args):
         first, suspects = asyncio.run(
             measure(compared, base, args.concurrency, budget)
         )
-    code, confirmed = decide(suspects, base["minimums"])
+    code, confirmed = decide(suspects, base["minimums"], _critical(first))
     return code, report(
         code, base, first, suspects, confirmed, skipped, budget, variant
     )
