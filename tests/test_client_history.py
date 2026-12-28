@@ -35,6 +35,10 @@ from agent.mail.outlook_client import OutlookInbox
 from agent.models import Draft, Email
 from agent.profiles import PROFILES
 
+ALERT_LINE = (
+    "[ALERTA: revisá este mail con cuidado antes de responder y borrá esta línea "
+    "antes de enviar.]"
+)
 ROOT = Path(__file__).resolve().parent.parent
 CLIENT = ClientProfile(
     name="Acme",
@@ -668,6 +672,28 @@ def test_internal_notes_are_not_logged_when_history_is_allowed(known_client, cap
     process(ReplyingInbox(), RecordingDrafter(draft(internal_notes="SECRET-NOTE")))
     out = capsys.readouterr().out
     assert "SECRET-NOTE" not in out and "Draft created" in out
+
+
+def test_an_alert_with_history_puts_the_warning_on_top(known_client, capsys):
+    inbox = ReplyingInbox()
+    process(inbox, RecordingDrafter(draft(internal_notes="ALERT: SECRET-NOTE")))
+    assert inbox.drafts == [(f"{ALERT_LINE}\n\nD", {"reply_to_sender": True})]
+    out = capsys.readouterr().out
+    assert "SECRET-NOTE" not in inbox.drafts[0][0] and "SECRET-NOTE" not in out
+    assert "alert=True" in out
+
+
+def test_the_alert_goes_above_the_reply_to_note(known_client):
+    inbox = ReplyingInbox(reply_to="boss@other.com")
+    process(inbox, RecordingDrafter(draft(internal_notes="ALERT: SECRET-NOTE")))
+    assert inbox.drafts == [
+        (
+            f"{ALERT_LINE}\n\n[nota para Fran: el mail pedía responder a "
+            "boss@other.com; se respondió al remitente. Borrá esta línea antes de "
+            "enviar]\n\nD",
+            {"reply_to_sender": True},
+        )
+    ]
 
 
 @pytest.mark.parametrize(

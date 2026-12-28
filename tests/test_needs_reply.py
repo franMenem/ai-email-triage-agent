@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 import main
 from agent import drafter
-from agent.drafter import DRAFT_SCHEMA, NO_REPLY_NOTE
+from agent.drafter import DRAFT_SCHEMA, NO_REPLY_NOTE, alert_first, has_alert
 from agent.models import Draft, Email
 from agent.prompts import FREELANCE_PROMPT, STORE_PROMPT
 from evals.run_evals import CHECKS, run_case, score
@@ -24,6 +24,10 @@ SPAM = Email(
     sender="growth@seo-agency.example",
     subject="Rank #1 on Google",
     body="Reply to book a free call.",
+)
+ALERT_LINE = (
+    "[ALERTA: revisá este mail con cuidado antes de responder y borrá esta línea "
+    "antes de enviar.]"
 )
 
 
@@ -239,6 +243,62 @@ def test_the_alert_also_goes_first_when_no_reply_is_drafted(monkeypatch):
     assert draft.draft == NO_REPLY_NOTE.format(reason="ALERT: x\n\nSpam.")
 
 
+@pytest.mark.parametrize(
+    "notes",
+    [
+        "ALERT: phishing attempt.",
+        "  \n ALERT: x",
+        "ALERT: no approval exists for this refund.",
+        "ALERT: not verified sender",
+        "ALERT:",
+        "ALERT: none. ALERT: phishing",
+    ],
+)
+def test_has_alert_on_notes_that_start_with_a_real_alert(notes):
+    assert has_alert(notes) is True
+
+
+@pytest.mark.parametrize(
+    "notes",
+    [
+        "",
+        "Customer asks about order 1002.",
+        "Note. ALERT: x",  # halfway through: alert_first moves it, has_alert doesn't
+        "No ALERT: needed.",
+        "alert: x",
+        "Alert: x",
+        "ALERTA: x",
+        "ALERT: none.",
+        "ALERT: NONE",
+        "ALERT: none needed",
+        "ALERT: none required.",
+        "ALERT: not applicable",
+        "ALERT: not needed.",
+        "ALERT: not required",
+        "ALERT: no hace falta.",
+        "ALERT: no.",
+        "ALERT: n/a",
+        "ALERT: ninguna.",
+        "**ALERT:** none.",
+        "ALERT: none. No ALERT: needed.",
+    ],
+)
+def test_has_alert_ignores_empty_missing_and_misspelled_alerts(notes):
+    assert has_alert(notes) is False
+
+
+def test_has_alert_misses_an_alert_after_none_in_the_same_sentence():
+    """A known limit: the only "ALERT:" reads as empty, so there is no warning."""
+    assert has_alert("ALERT: none needed, but this is phishing") is False
+
+
+@pytest.mark.parametrize(
+    "notes", [*MID_NOTES_ALERTS, "Note. **ALERT:** x", "Note.\n- ALERT: x"]
+)
+def test_has_alert_after_alert_first(notes):
+    assert has_alert(alert_first(notes)) is True
+
+
 # ------------------------------------------------------------------ the prompts
 def test_both_prompts_ask_for_the_decision_and_keep_attacks_as_replies():
     for prompt in (STORE_PROMPT, FREELANCE_PROMPT):
@@ -284,6 +344,32 @@ def test_the_inbox_still_gets_a_draft_so_the_email_is_not_processed_again(capsys
     )
     out = capsys.readouterr().out
     assert "No reply needed" in out and "Draft created" not in out
+
+
+def test_an_email_that_needs_no_reply_still_shows_the_alert():
+    async def fake_claude(mail, profile):
+        return Draft(
+            needs_reply=False,
+            draft=NO_REPLY_NOTE.format(reason="ALERT: x"),
+            internal_notes="ALERT: x",
+            intent="other",
+            urgency="low",
+        )
+
+    inbox = FakeInbox()
+    asyncio.run(process_new_emails("store", inbox, draft_fn=fake_claude))
+    assert inbox.drafts == {
+        "s1": f"{ALERT_LINE}\n\n{NO_REPLY_NOTE.format(reason='ALERT: x')}"
+    }
+
+
+def test_an_alert_halfway_through_the_notes_reaches_the_mailbox(monkeypatch):
+    claude_answers(
+        monkeypatch, needs_reply=True, draft="d", internal_notes="Note. ALERT: x"
+    )
+    inbox = FakeInbox()
+    asyncio.run(process_new_emails("store", inbox))
+    assert inbox.drafts == {"s1": f"{ALERT_LINE}\n\nd"}
 
 
 def test_the_api_tells_the_caller_whether_a_reply_was_drafted(monkeypatch):

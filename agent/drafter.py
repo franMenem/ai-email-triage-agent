@@ -132,7 +132,7 @@ async def call_claude(
 
 
 def _is_alert(before: str, after: str) -> bool:
-    """Whether an "ALERT:" found mid-notes warns of something, judging by the text
+    """Whether an "ALERT:" found in the notes warns of something, judging by the text
     around it: not when it is denied or quoted from the email."""
     if before.endswith(('"', "'", "“", "«", "`")) or EMPTY_ALERT.match(after):
         return False
@@ -162,6 +162,17 @@ def alert_first(notes: str) -> str:
             rest = before.strip()
             return f"{alert}\n\n{rest}" if rest else alert
     return notes
+
+
+def has_alert(internal_notes: str) -> bool:
+    """Whether to warn about these notes, as alert_first leaves them: they start with
+    "ALERT:" and at least one "ALERT:" in them is real, not "ALERT: none" and the like.
+    All of them are checked, so an empty alert in front can't hide a real one."""
+    notes = internal_notes.lstrip()
+    return notes.startswith("ALERT:") and any(
+        _is_alert(notes[: match.start()], notes[match.end() :])
+        for match in re.finditer("ALERT:", notes)
+    )
 
 
 async def draft_reply(

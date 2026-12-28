@@ -27,7 +27,7 @@ import anthropic
 
 from agent import clients, tracing
 from agent.clients import find_client, sender_address, single_sender_address
-from agent.drafter import draft_reply
+from agent.drafter import draft_reply, has_alert
 from agent.mail.inboxes import open_inbox
 from agent.models import Email
 from agent.profiles import PROFILES
@@ -49,6 +49,24 @@ REPLY_TO_NOTE = (
     "[nota para Fran: el mail pedía responder a {addresses}; se respondió al "
     "remitente. Borrá esta línea antes de enviar]"
 )
+
+# Added on top of the draft when the notes carry an alert. Fixed text: the model's
+# reason can quote the attack or the client's history, and a draft can end up sent
+ALERT_NOTE = (
+    "[ALERTA: revisá este mail con cuidado antes de responder y borrá esta línea "
+    "antes de enviar.]"
+)
+
+
+def with_notes(text: str, alert: bool, reply_to: list[str] | None) -> str:
+    """The draft with the lines for the owner on top, the alert first. With no alert
+    and no other Reply-To, the text is returned as it is."""
+    notes = []
+    if alert:
+        notes.append(ALERT_NOTE)
+    if reply_to:
+        notes.append(REPLY_TO_NOTE.format(addresses=", ".join(reply_to)))
+    return "\n\n".join([*notes, text])
 
 
 async def other_reply_addresses(profile, inbox, message_id, mail) -> list[str] | None:
@@ -96,19 +114,17 @@ async def process_new_emails(profile, inbox: Inbox, draft_fn=draft_reply):
             mail = await asyncio.to_thread(inbox.read_email, message_id)
             print(f"\n— From: {mail.sender} | Subject: {mail.subject}")
             others = await other_reply_addresses(profile, inbox, message_id, mail)
-            history = others is not None
+            history = others is not None  # set before drafting: errors depend on it
+            options = {"allow_history": True} if history else {}
+            draft = await draft_fn(mail, profile, **options)
+            alert = has_alert(draft.internal_notes)
+            text = with_notes(draft.draft, alert, others)
             if history:
-                draft = await draft_fn(mail, profile, allow_history=True)
-                text = draft.draft
-                if others:
-                    note = REPLY_TO_NOTE.format(addresses=", ".join(others))
-                    text = f"{note}\n\n{text}"
                 await asyncio.to_thread(
                     inbox.create_draft, message_id, text, reply_to_sender=True
                 )
             else:
-                draft = await draft_fn(mail, profile)
-                await asyncio.to_thread(inbox.create_draft, message_id, draft.draft)
+                await asyncio.to_thread(inbox.create_draft, message_id, text)
         except anthropic.APIError as e:
             # With the history, an error can quote it: only its type is printed
             detail = type(e).__name__ if history else e
@@ -119,7 +135,8 @@ async def process_new_emails(profile, inbox: Inbox, draft_fn=draft_reply):
             print(f"  Error on email {message_id}, skipped, will retry: {detail}")
             continue
 
-        print(f"  Intent: {draft.intent} | Urgency: {draft.urgency}")
+        flag = " | alert=True" if alert else ""
+        print(f"  Intent: {draft.intent} | Urgency: {draft.urgency}{flag}")
         # The notes can quote the client's history: they don't go to the server's log
         if not history:
             print(f"  Internal notes: {draft.internal_notes}")
