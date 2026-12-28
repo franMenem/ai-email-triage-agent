@@ -220,6 +220,20 @@ class OutlookInbox:
             pending.append(message_id)
         return pending
 
+    def still_pending(self, message_id):
+        """Asks for the conversation again: True if `message_id` is still the email to
+        answer (see mail/core.py, email_to_answer)."""
+        message = self._get(
+            f"/me/messages/{message_id}", params={"$select": "conversationId"}
+        )
+        if not (conversation_id := message.get("conversationId")):
+            return True  # nothing to compare with
+        messages = self._conversation(conversation_id)
+        return (
+            email_to_answer(to_thread_messages(messages, self._me_address))
+            == message_id
+        )
+
     def _message(self, message_id):
         return self._get(
             f"/me/messages/{message_id}",

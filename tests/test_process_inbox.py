@@ -139,3 +139,107 @@ def test_the_warning_is_only_on_the_email_that_has_it():
         "1": f"{ALERT_LINE}\n\nreply to body 1",
         "2": "reply to body 2",
     }
+
+
+# ---------------------------------------- the conversation changes while drafting
+class ChangingInbox(FakeInbox):
+    """An inbox that can look again: `changed` are the emails that stopped being the
+    one to answer. `later` is what list_pending returns from the second call on."""
+
+    def __init__(self, pending, changed=(), later=()):
+        super().__init__(pending)
+        self.changed, self.later, self.listed = set(changed), list(later), 0
+
+    def list_pending(self):
+        self.listed += 1
+        return list(self.pending if self.listed == 1 else self.later)
+
+    def still_pending(self, message_id):
+        return message_id not in self.changed
+
+
+def claude_while(inbox, changes, calls):
+    """A fake Claude; drafting an email in `changes` makes its conversation change."""
+
+    async def claude(mail, profile):
+        calls.append(mail.message_id)
+        if mail.message_id in changes:
+            inbox.changed.add(mail.message_id)
+        return await fake_claude(mail, profile)
+
+    return claude
+
+
+def run_changing(inbox, changes=()):
+    calls = []
+    draft_fn = claude_while(inbox, set(changes), calls)
+    asyncio.run(process_new_emails("freelance", inbox, draft_fn=draft_fn))
+    return calls
+
+
+def test_a_conversation_that_changed_before_drafting_costs_no_claude_call():
+    inbox = ChangingInbox(["1", "2"], changed=["1"])
+    assert run_changing(inbox) == ["2"]
+    assert inbox.drafts == {"2": "reply to body 2"}
+
+
+def test_a_conversation_that_changed_while_drafting_gets_no_draft():
+    inbox = ChangingInbox(["1", "2"])
+    assert run_changing(inbox, changes=["1"]) == ["1", "2"]
+    assert inbox.drafts == {"2": "reply to body 2"}
+
+
+def test_the_message_that_arrived_meanwhile_is_drafted_in_the_same_round():
+    inbox = ChangingInbox(["1"], later=["1b"])
+    assert run_changing(inbox, changes=["1"]) == ["1", "1b"]
+    assert inbox.drafts == {"1b": "reply to body 1b"}
+    assert inbox.listed == 2
+
+
+def test_there_is_only_one_extra_pass():
+    inbox = ChangingInbox(["1"], later=["1b"])
+    assert run_changing(inbox, changes=["1", "1b"]) == ["1", "1b"]
+    assert (inbox.drafts, inbox.listed) == ({}, 2)
+
+
+def test_the_extra_pass_does_not_try_again_what_this_round_already_tried():
+    inbox = ChangingInbox(["1", "2"], later=["1", "2b"])
+    calls = []
+
+    async def claude(mail, profile):
+        calls.append(mail.message_id)
+        if mail.message_id == "1":
+            raise anthropic.APIConnectionError(
+                request=httpx.Request("POST", "https://x")
+            )
+        if mail.message_id == "2":
+            inbox.changed.add("2")
+        return await fake_claude(mail, profile)
+
+    asyncio.run(process_new_emails("freelance", inbox, draft_fn=claude))
+    assert calls == ["1", "2", "2b"]
+    assert inbox.drafts == {"2b": "reply to body 2b"}
+
+
+def test_without_changes_the_inbox_is_listed_once():
+    inbox = ChangingInbox(["1", "2"])
+    run_changing(inbox)
+    assert (inbox.listed, sorted(inbox.drafts)) == (1, ["1", "2"])
+
+
+def test_a_check_that_fails_goes_on_as_before(capsys):
+    class Broken(ChangingInbox):
+        def still_pending(self, message_id):
+            raise RuntimeError("PRIVATE-DETAIL")
+
+    inbox = Broken(["1"])
+    assert run_changing(inbox) == ["1"]
+    assert (inbox.drafts, inbox.listed) == ({"1": "reply to body 1"}, 1)
+    out = capsys.readouterr().out
+    assert "RuntimeError" in out and "PRIVATE-DETAIL" not in out
+
+
+def test_the_skip_line_has_no_data_of_the_email(capsys):
+    run_changing(ChangingInbox(["1"], changed=["1"]))
+    [line] = [l for l in capsys.readouterr().out.splitlines() if "Skipped" in l]
+    assert not any(part in line for part in ("mark@x.com", "Hi", "body"))

@@ -237,26 +237,37 @@ class ImapInbox:
             is_draft=r.role == "draft",
         )
 
-    def list_pending(self):
-        """Refs of the watched emails that still need a reply (see mail/core.py, email_to_answer)."""
+    def _pending(self):
+        """Scans the folders: (records by ref, conversation by ref, pending refs).
+        It doesn't touch what list_pending remembered."""
         records = (
             self._scan(self._watched, "watched")
             + self._scan(self._sent, "sent")
             + self._scan(self._drafts, "draft")
         )
-        self._records = {r.ref: r for r in records}
-        pending = []
+        by_ref = {r.ref: r for r in records}
+        groups, pending = {}, []
         for group in group_conversations(records):
             for r in group:
-                self._groups[r.ref] = group
+                groups[r.ref] = group
             if not any(r.role == "watched" for r in group):
                 continue
             ref = email_to_answer([self._to_thread_message(r) for r in group])
             if ref and not (
-                self._all_mail and looks_automated(self._records[ref].headers)
+                self._all_mail and looks_automated(by_ref[ref].headers)
             ):
                 pending.append(ref)
+        return by_ref, groups, pending
+
+    def list_pending(self):
+        """Refs of the watched emails that still need a reply (see mail/core.py, email_to_answer)."""
+        self._records, groups, pending = self._pending()
+        self._groups.update(groups)
         return pending
+
+    def still_pending(self, message_id):
+        """Scans again: True if `message_id` is still the email to answer."""
+        return message_id in self._pending()[2]
 
     def _fetch_full(self, ref):
         folder, uid = ref.rsplit("|", 1)

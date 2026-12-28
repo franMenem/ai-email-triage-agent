@@ -7,7 +7,8 @@ Which mailbox the agent works with, chosen with MAIL_PROVIDER:
 
 All of them fulfill the Inbox protocol (process_inbox.py), so the rest of the agent
 doesn't change. Adding a provider = a new class with list_pending, read_email and
-create_draft (and start_watch if it has push notifications) + one line here.
+create_draft (and start_watch if it has push notifications, and still_pending, to
+not save a draft when the conversation changed meanwhile) + one line here.
 
 Run it with: uv run --env-file .env python -m agent.mail.inboxes   (lists what still needs a reply)
 """

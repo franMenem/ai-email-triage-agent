@@ -340,7 +340,7 @@ email gets the "agente" label ──> Gmail watch ──> Pub/Sub topic ──> 
 ```
 
 - `uv run python -m agent.mail.gmail_client --watch` starts the Gmail watch (`start_watch`). It lasts 7 days, so a GitHub Actions cron (`.github/workflows/renew-watch.yml`) calls `POST /renew-watch` every day.
-- `POST /gmail-webhook` answers Pub/Sub right away and runs the same processing as `process_inbox.py` in the background. A lock keeps two notifications from processing at the same time, and duplicated notifications are harmless because emails that already have a draft are skipped.
+- `POST /gmail-webhook` answers Pub/Sub right away and runs the same processing as `process_inbox.py` in the background. A lock keeps two notifications from processing at the same time, and duplicated notifications are harmless because emails that already have a draft are skipped. The conversation is looked at again before calling Claude and before saving the draft: if you replied or the client wrote again meanwhile, nothing is saved, and the inbox is checked once more for the newer message. It narrows the race to a moment, it doesn't remove it.
 - Both endpoints are public URLs, so they require `?token=<WEBHOOK_TOKEN>` and refuse everything if it isn't configured. The token is replaced with `***` in the access logs. (A stricter option is Pub/Sub's OIDC authentication, verifying Google's signed token.)
 - On a server, the Gmail login comes from the `GMAIL_TOKEN_JSON` environment variable instead of `token.json`.
 

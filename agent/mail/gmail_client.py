@@ -142,6 +142,20 @@ class GmailInbox:
             pending.append(message_id)
         return pending
 
+    def still_pending(self, message_id):
+        """Looks at the thread as it is now: True if `message_id` is still the email to
+        answer (see mail/core.py, email_to_answer)."""
+        message = self._messages.get(
+            userId="me", id=message_id, format="minimal"
+        ).execute()
+        thread = self._threads.get(
+            userId="me",
+            id=message["threadId"],
+            format="metadata",
+            metadataHeaders=["From"],
+        ).execute()
+        return email_to_answer(thread["messages"]) == message_id
+
     def read_email(self, message_id):
         """Fetches a Gmail message, with its thread, as the `Email` the agent uses."""
         message = self._messages.get(

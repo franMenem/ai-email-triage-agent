@@ -36,7 +36,10 @@ from agent.profiles import PROFILES
 class Inbox(Protocol):
     """What the processing needs from an inbox. GmailInbox, OutlookInbox and
     ImapInbox fulfill it (see inboxes.py), and the tests pass a fake one: this
-    file doesn't depend on any mail provider."""
+    file doesn't depend on any mail provider.
+
+    `still_pending(message_id) -> bool` is optional: with it, no draft is saved if
+    the conversation changed while the email was processed."""
 
     def list_pending(self) -> list[str]: ...
     def read_email(self, message_id: str) -> Email: ...
@@ -98,14 +101,44 @@ async def other_reply_addresses(profile, inbox, message_id, mail) -> list[str] |
     return asked if any(a != sender for a in asked) else []
 
 
+async def is_still_pending(inbox, message_id) -> bool:
+    """Asks the inbox to look at the conversation again (optional `still_pending`):
+    False once you replied, the client wrote again or a newer draft appeared.
+
+    True when the inbox can't tell or the check fails: a draft too many is deleted in
+    a click, an email left without one can go unnoticed."""
+    check = getattr(inbox, "still_pending", None)
+    if check is None:
+        return True
+    try:
+        return await asyncio.to_thread(check, message_id)
+    except Exception as e:
+        # Only the type: the text of a provider's error can carry addresses or IDs
+        print(f"  Could not check the conversation again ({type(e).__name__}), going on")
+        return True
+
+
 async def process_new_emails(profile, inbox: Inbox, draft_fn=draft_reply):
     # The mail clients are blocking: asyncio.to_thread runs each call in a worker
     # thread, so the server keeps answering other requests while it waits.
     # Only emails without a newer draft come back: no state file needed.
     new_ids = await asyncio.to_thread(inbox.list_pending)
     print(f"Profile: {profile} | New emails to process: {len(new_ids)}")
+    if not await process_emails(profile, inbox, new_ids, draft_fn):
+        return
+    # A conversation changed under our feet: if the client wrote again, that message
+    # is pending now and may bring no other notification (IMAP). One extra pass, only
+    # over what this round hasn't tried yet
+    again = await asyncio.to_thread(inbox.list_pending)
+    again = [message_id for message_id in again if message_id not in new_ids]
+    print(f"\nChecking the inbox once more | New emails to process: {len(again)}")
+    await process_emails(profile, inbox, again, draft_fn)
 
-    for message_id in new_ids:
+
+async def process_emails(profile, inbox: Inbox, message_ids, draft_fn) -> bool:
+    """Drafts each email. True if any was skipped because its conversation changed."""
+    changed = False
+    for message_id in message_ids:
         # Whatever fails for one email (reading it, Claude, an answer that isn't a
         # valid Draft, saving the draft) skips only that email: the rest of the round
         # goes on. No draft is created for it, so the next run retries it.
@@ -113,12 +146,23 @@ async def process_new_emails(profile, inbox: Inbox, draft_fn=draft_reply):
         try:
             mail = await asyncio.to_thread(inbox.read_email, message_id)
             print(f"\n— From: {mail.sender} | Subject: {mail.subject}")
+            # Before paying for a draft, and after reading: if it's still pending now,
+            # what was just read had nothing newer than this email
+            if not await is_still_pending(inbox, message_id):
+                print("  ⏭️  Skipped before drafting: the conversation changed")
+                changed = True
+                continue
             others = await other_reply_addresses(profile, inbox, message_id, mail)
             history = others is not None  # set before drafting: errors depend on it
             options = {"allow_history": True} if history else {}
             draft = await draft_fn(mail, profile, **options)
             alert = has_alert(draft.internal_notes)
             text = with_notes(draft.draft, alert, others)
+            # Drafting takes a while: look again right before saving
+            if not await is_still_pending(inbox, message_id):
+                print("  ⏭️  Skipped, draft not saved: the conversation changed")
+                changed = True
+                continue
             if history:
                 await asyncio.to_thread(
                     inbox.create_draft, message_id, text, reply_to_sender=True
@@ -144,6 +188,7 @@ async def process_new_emails(profile, inbox: Inbox, draft_fn=draft_reply):
             print("  ✅ Draft created")
         else:
             print("  ⏭️  No reply needed: a note was saved instead of a draft")
+    return changed
 
 
 async def watch(profile, minutes):

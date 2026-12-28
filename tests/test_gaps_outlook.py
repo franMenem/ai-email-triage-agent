@@ -1,5 +1,6 @@
 """Proposed tests: outlook_client.py (fake Microsoft Graph over httpx.MockTransport, no network)."""
 
+import asyncio
 import json
 from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlparse
@@ -8,6 +9,8 @@ import httpx
 import pytest
 
 from agent.mail.outlook_client import OutlookInbox, graph_headers, to_thread_messages
+from agent.models import Draft
+from process_inbox import process_new_emails
 
 ME = "fran@outlook.com"
 
@@ -382,3 +385,51 @@ def test_a_draft_without_sender_is_still_a_draft_not_a_client_email():
         ]
     )
     assert inbox_with(graph).list_pending() == []
+
+
+# ---------- looking at the conversation again before drafting ----------
+
+ASKED = msg("m1", "2026-11-04T10:00:00Z", "mark@x.com")
+OWNER_REPLY = msg("s1", "2026-11-04T11:00:00Z", ME)
+FOLLOW_UP = msg("m2", "2026-11-04T11:00:00Z", "mark@x.com")
+
+
+@pytest.mark.parametrize(
+    "new, expected",
+    [
+        ([], True),
+        ([OWNER_REPLY], False),
+        ([FOLLOW_UP], False),
+        ([msg("d1", "2026-11-04T11:00:00Z", ME, draft=True)], False),
+    ],
+    ids=["nothing new", "the owner replied", "the client wrote again", "a newer draft"],
+)
+def test_outlook_still_pending_asks_for_the_conversation_again(new, expected):
+    graph = FakeGraph([ASKED])
+    inbox = inbox_with(graph)
+    assert inbox.list_pending() == ["m1"]
+    graph.messages.update({m["id"]: m for m in new})
+    assert inbox.still_pending("m1") is expected
+
+
+def test_outlook_message_without_conversation_is_left_as_pending():
+    graph = FakeGraph([msg("m1", minutes_ago(5), "mark@x.com", conversation=None)])
+    assert inbox_with(graph).still_pending("m1") is True
+
+
+@pytest.mark.parametrize(
+    "new, expected",
+    [(OWNER_REPLY, []), (FOLLOW_UP, ["draft-of-m2"])],
+    ids=["the owner replied", "the client wrote again"],
+)
+def test_outlook_conversation_that_changes_while_drafting(new, expected):
+    graph = FakeGraph([ASKED])
+    calls = []
+
+    async def claude(mail, profile):
+        calls.append(mail.message_id)
+        graph.messages[new["id"]] = new
+        return Draft(draft="ok", internal_notes="n", intent="other", urgency="low")
+
+    asyncio.run(process_new_emails("freelance", inbox_with(graph), draft_fn=claude))
+    assert [i for i in graph.messages if i.startswith("draft-of-")] == expected

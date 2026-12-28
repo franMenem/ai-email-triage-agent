@@ -1,5 +1,6 @@
 """Proposed tests: gmail_parsing.py, mail/core.py and gmail_client.py (fake Gmail service, no network)."""
 
+import asyncio
 import base64
 import email
 from datetime import datetime
@@ -21,6 +22,8 @@ from agent.mail.gmail_parsing import (
     extract_text,
     format_thread,
 )
+from agent.models import Draft
+from process_inbox import process_new_emails
 
 
 def b64(text, encoding="utf-8"):
@@ -476,3 +479,91 @@ def test_gmail_label_id_and_watch(monkeypatch):
     monkeypatch.setattr(gmail_client, "AGENT_LABEL", "*")
     inbox.start_watch()
     assert fake.watch_body["labelIds"] == ["INBOX"]
+
+
+# ---------- looking at the thread again before drafting ----------
+
+
+def asked(msg_id="m1", internal=1000):
+    return gmail_message(
+        msg_id,
+        "Mark <k@x.com>",
+        "Can we meet?",
+        internal=internal,
+        extra={"Message-ID": f"<{msg_id}@x>"},
+    )
+
+
+OWNER_REPLY = gmail_message(
+    "s1", "Fran <f@x.com>", "Sure", labels=("SENT",), internal=2000
+)
+
+
+@pytest.mark.parametrize(
+    "new, expected",
+    [
+        ([], True),
+        ([OWNER_REPLY], False),
+        ([asked("m2", 2000)], False),
+        ([gmail_message("d1", "f@x.com", "x", labels=("DRAFT",), internal=2000)], False),
+    ],
+    ids=["nothing new", "the owner replied", "the client wrote again", "a newer draft"],
+)
+def test_gmail_still_pending_looks_at_the_thread_as_it_is_now(new, expected):
+    fake = FakeGmail({"t1": [asked()]})
+    inbox = GmailInbox(fake)
+    fake.threads_by_id["t1"] += new
+    assert inbox.still_pending("m1") is expected
+    assert fake.thread_gets == [("t1", "metadata")]
+
+
+def draft_while(fake, new, calls):
+    """A fake Claude; `new` arrives in the thread while it writes its first draft."""
+
+    async def claude(mail, profile):
+        calls.append(mail.message_id)
+        if len(calls) == 1:
+            fake.threads_by_id["t1"] += new
+        return Draft(draft="ok", internal_notes="n", intent="other", urgency="low")
+
+    return claude
+
+
+def replied_to(fake):
+    return [
+        email.message_from_bytes(base64.urlsafe_b64decode(b["message"]["raw"]))[
+            "In-Reply-To"
+        ]
+        for b in fake.created
+    ]
+
+
+@pytest.mark.parametrize(
+    "new, expected",
+    [([OWNER_REPLY], []), ([asked("m2", 2000)], ["<m2@x>"])],
+    ids=["the owner replied", "the client wrote again"],
+)
+def test_gmail_thread_that_changes_while_drafting(new, expected):
+    fake = FakeGmail({"t1": [asked()]})
+    calls = []
+    asyncio.run(
+        process_new_emails("freelance", GmailInbox(fake), draft_fn=draft_while(fake, new, calls))
+    )
+    assert replied_to(fake) == expected
+
+
+def test_gmail_owner_reply_between_listing_and_reading_costs_no_claude_call(monkeypatch):
+    fake = FakeGmail({"t1": [asked()]})
+    inbox = GmailInbox(fake)
+    read = inbox.read_email
+
+    def reply_then_read(message_id):
+        fake.threads_by_id["t1"].append(OWNER_REPLY)
+        return read(message_id)
+
+    monkeypatch.setattr(inbox, "read_email", reply_then_read)
+    calls = []
+    asyncio.run(
+        process_new_emails("freelance", inbox, draft_fn=draft_while(fake, [], calls))
+    )
+    assert (calls, fake.created) == ([], [])

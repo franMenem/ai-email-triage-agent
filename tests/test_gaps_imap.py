@@ -1,5 +1,7 @@
 """Proposed tests: imap_client.py (in-memory fake IMAP, no network)."""
 
+import asyncio
+import email as email_lib
 import imaplib
 import re
 import time
@@ -16,6 +18,8 @@ from agent.mail.imap_client import (
     imap_date,
     parse_fetch,
 )
+from agent.models import Draft
+from process_inbox import process_new_emails
 
 ME = "fran@icloud.com"
 DAY = 86400
@@ -500,3 +504,86 @@ def test_folder_names_with_a_pipe_still_work():
     inbox = ImapInbox(server, ME, "clientes|vip")
     assert inbox.list_pending() == [ref]
     assert inbox.read_email(ref).body == "Question"
+
+
+# ---------- looking at the folders again before drafting ----------
+
+
+def asked(server, msg_id="<a1@x>", age=600, in_reply_to=None):
+    return server.add(
+        "agente",
+        make_email(msg_id, "Mark <mark@x.com>", "Report", "Hi", in_reply_to=in_reply_to),
+        time.time() - age,
+    )
+
+
+def owner_reply(server):
+    server.add(
+        "Sent Messages",
+        make_email("<s1@x>", ME, "Re: Report", "Sure", in_reply_to="<a1@x>"),
+        time.time() - 5,
+    )
+
+
+def client_follow_up(server):
+    asked(server, "<a2@x>", age=5, in_reply_to="<a1@x>")
+
+
+def newer_draft(server):
+    server.add(
+        "Drafts",
+        make_email("<d1@x>", ME, "Re: Report", "x", in_reply_to="<a1@x>"),
+        time.time() - 5,
+    )
+
+
+@pytest.mark.parametrize(
+    "happens, expected",
+    [
+        (lambda server: None, True),
+        (owner_reply, False),
+        (client_follow_up, False),
+        (newer_draft, False),
+    ],
+    ids=["nothing new", "the owner replied", "the client wrote again", "a newer draft"],
+)
+def test_imap_still_pending_scans_again(happens, expected):
+    server = new_server()
+    ref = asked(server)
+    inbox = ImapInbox(server, ME, "agente")
+    assert inbox.list_pending() == [ref]
+    happens(server)
+    assert inbox.still_pending(ref) is expected
+
+
+def test_imap_still_pending_leaves_what_list_pending_remembered():
+    server = new_server()
+    ref = asked(server)
+    inbox = ImapInbox(server, ME, "agente")
+    inbox.list_pending()
+    records, groups = inbox._records, dict(inbox._groups)
+    client_follow_up(server)
+    inbox.still_pending(ref)
+    assert inbox._records is records and inbox._groups == groups
+
+
+@pytest.mark.parametrize(
+    "happens, expected",
+    [(owner_reply, []), (client_follow_up, ["<a2@x>"])],
+    ids=["the owner replied", "the client wrote again"],
+)
+def test_imap_conversation_that_changes_while_drafting(happens, expected):
+    server = new_server()
+    asked(server)
+    calls = []
+
+    async def claude(mail, profile):
+        calls.append(mail.message_id)
+        if len(calls) == 1:
+            happens(server)
+        return Draft(draft="ok", internal_notes="n", intent="other", urgency="low")
+
+    inbox = ImapInbox(server, ME, "agente")
+    asyncio.run(process_new_emails("freelance", inbox, draft_fn=claude))
+    drafts = [email_lib.message_from_bytes(raw) for _, _, raw in server.folders["Drafts"]]
+    assert [d["In-Reply-To"] for d in drafts] == expected
