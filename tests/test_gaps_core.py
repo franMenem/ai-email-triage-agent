@@ -457,7 +457,7 @@ def test_build_reply_message_keeps_the_line_breaks_of_the_draft():
 
     text = "Hi Ana,\n\nFirst paragraph.\n\nCheers,\nFran"
     message = build_reply_message({"from": "ana@example.com", "subject": "x"}, text)
-    assert message.get_content().rstrip("\n") == text
+    assert message.get_body(("plain",)).get_content().rstrip("\n") == text
 
 
 # --------------------------------------------------------------- mail/core.py
@@ -556,7 +556,7 @@ def test_build_reply_message_threads_the_reply():
     assert reply["Subject"] == "RE: Budget", "No 'Re: RE:'"
     assert reply["In-Reply-To"] == "<3@x>"
     assert reply["References"] == "<1@x> <2@x> <3@x>"
-    assert reply.get_content().strip() == "Hello"
+    assert reply.get_body(("plain",)).get_content().strip() == "Hello"
 
     first = build_reply_message({"from": "mark@x.com", "subject": "Budget"}, "Hi")
     assert first["To"] == "mark@x.com" and first["Subject"] == "Re: Budget"

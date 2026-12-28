@@ -452,7 +452,7 @@ def test_draft_has_the_draft_flag_and_the_headers_of_a_real_reply():
     )
     assert draft["In-Reply-To"] == "<a1@x>" and draft["References"] == "<a1@x>"
     assert draft["Message-ID"] and draft["Date"]
-    assert draft.get_payload().strip() == "Tuesday works."
+    assert draft.get_payload(0).get_payload().strip() == "Tuesday works."
 
 
 def test_a_failed_append_raises_instead_of_pretending_the_draft_exists():

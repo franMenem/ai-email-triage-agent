@@ -257,7 +257,7 @@ def test_reply_goes_to_reply_to_and_keeps_the_references_chain():
     assert reply["Subject"] == "RE: Report"
     assert reply["In-Reply-To"] == "<3@x>"
     assert reply["References"] == "<1@x> <2@x> <3@x>"
-    assert reply.get_content().strip() == "Hola, va la respuesta."
+    assert reply.get_body(("plain",)).get_content().strip() == "Hola, va la respuesta."
 
 
 def test_reply_to_an_email_without_subject_or_message_id():
@@ -451,7 +451,7 @@ def test_gmail_create_draft_stays_in_the_thread():
         "Re: Report",
         "<a1@x>",
     )
-    assert "Tuesday works." in reply.get_payload()
+    assert "Tuesday works." in reply.get_payload(0).get_payload()
 
 
 def test_gmail_label_id_and_watch(monkeypatch):

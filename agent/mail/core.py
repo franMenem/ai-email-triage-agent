@@ -13,6 +13,7 @@ from email import policy
 from email.message import EmailMessage
 from email.parser import BytesParser
 from email.utils import parseaddr
+from html import escape
 from html.parser import HTMLParser
 
 from agent.clients import single_sender_address
@@ -167,6 +168,18 @@ def format_thread(earlier: list[tuple[str, str, str]]) -> str:
     return "\n---\n".join(blocks)
 
 
+def text_to_html(text: str) -> str:
+    """The draft as HTML that shows the same text and line breaks.
+
+    Everything is escaped: the text can quote someone else's email. Spaces that HTML
+    would collapse (leading ones and runs) become non-breaking, without relying on CSS."""
+    lines = [
+        re.sub("^ | (?= )", "&nbsp;", escape(line).replace("\t", "    "))
+        for line in re.split("\r\n|\r|\n", text)
+    ]
+    return '<div dir="auto">' + "<br>\n".join(lines) + "</div>"
+
+
 def build_reply_message(
     original_headers: dict[str, str], text: str, *, reply_to_sender: bool = False
 ) -> EmailMessage:
@@ -197,6 +210,9 @@ def build_reply_message(
         )
         reply["References"] = references
     reply.set_content(text)
+    # With plain text only, Gmail opens the draft in plain-text mode and hard-wraps
+    # the lines when it is sent
+    reply.add_alternative(text_to_html(text), subtype="html")
     if reply_to_sender:
         _require_only_recipient(reply.as_bytes(), to)
     return reply
