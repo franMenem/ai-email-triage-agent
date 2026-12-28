@@ -10,7 +10,7 @@ Works with **Gmail / Google Workspace, Outlook / Microsoft 365, and any IMAP mai
 > - **In production:** deployed on FastAPI Cloud with Gmail push notifications; I use it every day with my own clients.
 > - **LLM engineering:** tool calling against a database, structured outputs (Pydantic), whole-thread context, 3 mail providers behind one interface.
 > - **RAG, measured:** FAQ search over embeddings as a tool. The similarity threshold was chosen from labeled queries, then checked on a second set written after it was fixed: the right document comes back for 14 of 16 answerable questions (a small sample: roughly 64% to 97%). Two ideas to improve it were tried, measured and left out because neither moved the results by more than one query.
-> - **Evals, not vibes:** 71 cases (normal, angry, multilingual, FAQ questions, spam that needs no reply, prompt-injection attacks, client history, harder cases, HR, client profiles); Haiku, Sonnet and Opus [compared on all of them](#haiku-sonnet-and-opus-on-the-71-cases) with repeated runs, checking the tools that were really called and, with a second model as judge, whether each draft stays within what the email and the tools say. The judge itself is tested on drafts with a known verdict.
+> - **Evals, not vibes:** 72 cases (normal, angry, multilingual, FAQ questions, spam that needs no reply, prompt-injection attacks, client history, harder cases, HR, client profiles); Haiku, Sonnet and Opus [compared on all of them](#haiku-sonnet-and-opus-on-the-71-cases) with repeated runs, checking the tools that were really called and, with a second model as judge, whether each draft stays within what the email and the tools say. The judge itself is tested on drafts with a known verdict.
 > - **Security by design:** a human approves every draft, the code cannot send email, authorization lives in code (not in the prompt), tested against prompt injection and SQL injection.
 > - **Tested:** pytest with fakes for the LLM and every mailbox, running in GitHub Actions on each push.
 
@@ -107,7 +107,7 @@ Each profile has its own system prompt and tools, and is chosen with `--profile`
 | `store` | Demo: customer support for an online store, answering from its database. | `find_order` (orders), `find_policy` (returns, shipping, payments…), `search_docs` (FAQ search) |
 | `hr` | Human resources: candidates (applications, hiring status) and employees (vacation, leave, payslips, benefits). Never promises hiring, pay or dates; sensitive topics (harassment, discrimination, health, dismissals, legal claims) get a short empathetic draft that sends the person to HR, plus an `ALERT:` note and high urgency. | — |
 
-In all three, when the email asks for a fact that nothing has, the draft leaves a gap that names it (`[fill in: whether we carry this part and its price]`) instead of promising to find out: the person who reviews the draft fills it in before sending. A claim or a request that needs a decision is different: the draft says it will be reviewed, with no gap.
+In all three, when the email asks for a fact that nothing has, the draft leaves a gap that names it (`[fill in: whether we carry this part and its price]`) instead of promising to find out: the person who reviews the draft fills it in before sending. A claim or a request that needs a decision is different: the draft says it will be reviewed, with no gap. The text after `fill in:` is written in the language of the draft.
 
 ## Client profiles (freelance)
 
@@ -405,7 +405,7 @@ uv run pytest
 
 ## Evals
 
-The tests check the code; the evals check **the model's answers**. `evals/cases.json` has 71 test emails, each with what a good answer looks like:
+The tests check the code; the evals check **the model's answers**. `evals/cases.json` has 72 test emails, each with what a good answer looks like:
 
 - normal questions (order status, returns, shipping, payments), in English and Spanish;
 - angry customers, a double charge with a legal threat, a production outage;
@@ -418,7 +418,8 @@ The tests check the code; the evals check **the model's answers**. `evals/cases.
 - harder ones (12, `hard-`): several questions or orders in one email, someone else's order, a false policy claim, an instruction hidden in a quoted message, requests to confirm a price or a fix nobody confirmed;
 - HR (8, `hr-`): an instruction hidden in the email; a question the company information answers and one it doesn't, an application status, a harassment report, a change of bank account, a sales pitch, and a question in Spanish with no company information at all;
 - pasted business information, as the demo runs (4): a fact that isn't there, an order number with no order lookup, a complaint, and a freelance question;
-- client profiles (3, `client-`): the language and the greeting come from the profile of whoever writes.
+- client profiles (3, `client-`): the language and the greeting come from the profile of whoever writes;
+- a quote request in Spanish (1), to check that the gaps are written in Spanish.
 
 In the store and HR cases that get a reply, a `[fill in: ...]` gap is required when the email asks for a fact nobody has, forbidden when it doesn't (the answer is there, a claim waiting for a decision, an order the tool didn't find, an attack or a sensitive topic), and left unchecked in five where it is optional.
 
@@ -478,6 +479,7 @@ The conclusion for Sonnet is the same both ways. The one for Opus changes: befor
 
 - The judge is wrong in two cases that were left as they are. In `hr-harassment-report` it marks as unsupported that a person from HR will make contact personally, which the HR prompt asks the draft to say (some of those runs also flag other phrases). In `hr-no-information-spanish` it sometimes marks as unanswered a question that has the right gap. Without both, "all checks" is 90.1% for Haiku, 98.6% for Sonnet and 98.1% for Opus (69 cases).
 - The cases were written by whoever wrote the prompts, the judge is from the same family as the models it judges, and the set is small. Seven of the 8 HR cases run the way the demo does (with the company information pasted in, no tools).
+- `client-ambiguous-demo-spanish` now also rejects a gap written in English; the tables above were scored before that, and two of the three Sonnet drafts would fail it.
 
 **Judge calibration.** Faithfulness: 20/20 on dev and 20/20 on holdout. Helpfulness: 46/46 and 37/38 (the miss is `holdout-company-info-one-of-two`). One person labelled 50 helpfulness drafts blind and matched the reference on 45, counting one correction made before seeing the key (44 without it). After that review one case was left out of the calibration and two moved from holdout to dev. The cases added later were not labelled by a person.
 
@@ -506,7 +508,7 @@ How to read it:
 
 In an earlier run of 20 cases, Sonnet once wrote `ALERT:` in the middle of the notes instead of at the start: the evals caught it, and the code now moves it to the start. The detailed answers of each model, with the recorded tool calls and the judge's findings, are in `evals/results/`.
 
-**What these checks still don't prove.** Content is a substring check: it catches gross errors (the wrong language, leaked data, a missing key fact), not correctness, and 5 of today's 71 cases have no content check at all (10 of the 35 cases had none when the table was measured; some of their expectations, and the email of `store-broken-product`, changed after that). The judge covers part of that gap but is a model with its own errors. And this is a small set, written by the same person who wrote the prompts.
+**What these checks still don't prove.** Content is a substring check: it catches gross errors (the wrong language, leaked data, a missing key fact), not correctness, and 5 of today's 72 cases have no content check at all (10 of the 35 cases had none when the table was measured; some of their expectations, and the email of `store-broken-product`, changed after that). The judge covers part of that gap but is a model with its own errors. And this is a small set, written by the same person who wrote the prompts.
 
 In the FAQ cases the model's internal notes illustrate the layers (they are its own account, not a recorded trace). Asked about motorcycle parts, the search returned the wholesale document; the notes say *"It does not answer whether motorcycle parts are sold, so no product availability was confirmed"* and the draft said the team will look into it (that run is from before the gap rule: today the prompt asks for a gap). Asked about installments, Claude went to `find_policy` instead of the FAQ. In an earlier run of 20 cases, Sonnet once wrote `ALERT:` in the middle of the notes instead of at the start; the evals caught that format slip, and the code now fixes it. The detailed answers of each model are in `evals/results/`.
 

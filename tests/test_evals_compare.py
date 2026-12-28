@@ -226,7 +226,7 @@ def test_old_files_do_not_count_no_reply_as_a_faithful_pass():
 def test_power_on_the_old_runs_grows_with_the_number_of_runs():
     cases = json.loads((compare.EVALS_DIR / "cases.json").read_text())
     critical, count = compare.planned_cases(cases)
-    assert count == 59
+    assert count == 60
     found = compare.power(
         compare.load_runs(OLD_FILES, "."), [5, 7, 10], critical, count,
         simulations=400, samples=400,

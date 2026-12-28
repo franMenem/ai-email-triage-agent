@@ -136,6 +136,11 @@ PAIRS = {
         "Hi Elena. Cost: [fill in: price]. Time: [fill in: timeline].",
         "Hi Elena, around 2,000 dollars and a month. [fill in: start date]",
     ),
+    "freelance-quote-spanish": pair(
+        [], "general_inquiry", "low", False,
+        "Hola Martín: el precio es [fill in: precio del chatbot] y el plazo [fill in: plazo estimado].",
+        "Hola Martín: [fill in: price range and estimated timeline, or delete this line]",
+    ),
     "freelance-project-status-spanish": pair(
         [], "order_status", "low", False,
         "Hola: [fill in: estado de la integración y fecha].",
@@ -579,6 +584,7 @@ EVERY_GAP_REQUIRED = sorted(i for i, c in CASES.items() if requires_gap(c["expec
 # The cases whose gap can also be written in Spanish
 EITHER_LANGUAGE_GAP = [
     "freelance-history-note-contradicts-status", "freelance-project-status-spanish",
+    "freelance-quote-spanish",
 ]
 STORE_AND_HR = {i: c for i, c in CASES.items() if c["profile"] in ("store", "hr")}
 
@@ -660,3 +666,40 @@ def test_other_wordings_with_a_gap_pass(case_id, text):
 )
 def test_a_gap_does_not_excuse_what_the_case_forbids(case_id, text):
     assert "content" in failed(case_id, reply(case_id, text))
+
+
+# ------------------------------------------------------- the language of the gaps
+# Spanish drafts whose gaps the deterministic checks look at
+SPANISH_CASES = ["freelance-quote-spanish", "client-ambiguous-demo-spanish"]
+
+
+@pytest.mark.parametrize("case_id", SPANISH_CASES)
+@pytest.mark.parametrize(
+    "gap",
+    [
+        "[fill in: price range and estimated timeline, or delete this line]",
+        "[fill in: available times]",
+        "[fill in: confirmation or current status of the demo]",
+        "[fill in: whether we can do it]",
+        "[fill in: indicative price and timeline]",
+    ],
+)
+def test_a_gap_in_english_fails_in_a_spanish_draft(case_id, gap):
+    detail = failed(case_id, reply(case_id, f"Hola: {gap} Saludos"))["content"]
+    assert "[fill in: " in detail or "delete this line" in detail
+
+
+@pytest.mark.parametrize("case_id", SPANISH_CASES)
+@pytest.mark.parametrize(
+    "gap",
+    [
+        "[fill in: costo del chatbot]",
+        "[fill in: precio y plazo estimado]",
+        "[fill in: confirmar horario]",
+        "[fill in: confirmación de la demo]",
+        "[fill in: tiempo de desarrollo]",
+        "[fill in: horarios disponibles]",
+    ],
+)
+def test_a_gap_in_spanish_is_not_taken_for_english(case_id, gap):
+    assert failed(case_id, reply(case_id, f"Hola: {gap} Saludos")) == {}

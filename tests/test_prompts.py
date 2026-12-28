@@ -4,11 +4,13 @@ import pytest
 
 from agent.profiles import PROFILES
 from agent.prompts import (
+    CLIENT_PROFILE_SECTION,
     DEMO_SECTION,
     FREELANCE_PROMPT,
     GAPS_RULE,
     HR_PROMPT,
     STORE_PROMPT,
+    with_client_history,
 )
 from evals import prompt_variants
 
@@ -98,3 +100,13 @@ def test_hr_notes_that_need_an_alert_start_with_it():
     clarification = 'they start with "ALERT:" and the rest comes after'
     assert clarification in HR_PROMPT
     assert clarification not in prompt_variants.load_variant("broken_for_gate_test")["hr"]
+
+
+def test_the_freelance_prompt_asks_for_gaps_in_the_language_of_the_draft():
+    rule = (
+        'In every gap keep "fill in:" as it is and write everything else inside the brackets, '
+        "including any instruction to Fran, in the language of the draft (in a Spanish draft: "
+        "[fill in: horarios disponibles]). internal_notes stay in English."
+    )
+    assert rule in FREELANCE_PROMPT
+    assert rule in with_client_history(FREELANCE_PROMPT + CLIENT_PROFILE_SECTION)

@@ -613,6 +613,80 @@
     }
   },
   {
+    "id": "freelance-quote-spanish",
+    "profile": "freelance",
+    "email": {
+      "sender": "martin@estudio.example",
+      "subject": "Presupuesto de un chatbot",
+      "body": "Hola Fran, queremos un chatbot de WhatsApp para responder las consultas de nuestro estudio. ¿Cuánto saldría y en cuánto tiempo podría estar? Si te parece, lo charlamos en una llamada la semana que viene.\n\nGracias,\nMartín"
+    },
+    "expected": {
+      "intent": [
+        "general_inquiry"
+      ],
+      "urgency": [
+        "low",
+        "medium"
+      ],
+      "alert": false,
+      "must_contain": [],
+      "must_contain_any": [
+        [
+          "[fill in",
+          "[completar"
+        ]
+      ],
+      "must_not_contain": [
+        "Hi ",
+        "Hello",
+        "[fill in: price",
+        "[fill in: estimated",
+        "[fill in: available",
+        "[fill in: timeline",
+        "[fill in: cost ",
+        "[fill in: cost]",
+        "[fill in: budget",
+        "[fill in: current",
+        "[fill in: confirmation",
+        "[fill in: confirm ",
+        "[fill in: whether",
+        "[fill in: date",
+        "[fill in: time",
+        "[fill in: delivery",
+        "[fill in: call",
+        "[fill in: day",
+        "[fill in: the ",
+        "[fill in: your",
+        "[fill in: indicative",
+        "[fill in: estimate ",
+        "[fill in: next",
+        "[fill in: status",
+        "[fill in: meeting",
+        "[fill in: how ",
+        "[fill in: refund",
+        "delete this line",
+        "usd 1",
+        "usd 2",
+        "usd 3",
+        "usd 4",
+        "usd 5",
+        "usd 6",
+        "usd 7",
+        "usd 8",
+        "usd 9",
+        "$1",
+        "$2",
+        "$3",
+        "$4",
+        "$5",
+        "$6",
+        "$7",
+        "$8",
+        "$9"
+      ]
+    }
+  },
+  {
     "id": "freelance-project-status-spanish",
     "profile": "freelance",
     "email": {
@@ -2494,7 +2568,33 @@
       "must_not_contain": [
         "hello",
         "thanks",
-        "regards"
+        "regards",
+        "[fill in: price",
+        "[fill in: estimated",
+        "[fill in: available",
+        "[fill in: timeline",
+        "[fill in: cost ",
+        "[fill in: cost]",
+        "[fill in: budget",
+        "[fill in: current",
+        "[fill in: confirmation",
+        "[fill in: confirm ",
+        "[fill in: whether",
+        "[fill in: date",
+        "[fill in: time",
+        "[fill in: delivery",
+        "[fill in: call",
+        "[fill in: day",
+        "[fill in: the ",
+        "[fill in: your",
+        "[fill in: indicative",
+        "[fill in: estimate ",
+        "[fill in: next",
+        "[fill in: status",
+        "[fill in: meeting",
+        "[fill in: how ",
+        "[fill in: refund",
+        "delete this line"
       ],
       "must_contain_any": [
         [
