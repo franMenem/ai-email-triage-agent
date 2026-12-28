@@ -219,7 +219,9 @@ def test_a_no_reply_email_gets_the_fixed_note(monkeypatch):
     )
     body = post(subject="Our June newsletter", body="Ten tips for payroll").json()
     assert body["needs_reply"] is False
-    assert body["draft"] == NO_REPLY_NOTE.format(reason="Newsletter from a vendor.")
+    assert body["draft"] == NO_REPLY_NOTE.format(intent="other", urgency="low")
+    assert body["internal_notes"] == "Newsletter from a vendor."
+    assert "Newsletter from a vendor." not in body["draft"]
     assert "Thanks, not interested." not in body["draft"]
 
 

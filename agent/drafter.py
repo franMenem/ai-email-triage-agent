@@ -46,13 +46,16 @@ HISTORY_TOOL_TIMEOUT = 20
 
 # What goes in the draft when the email doesn't deserve a reply. A draft is still
 # saved: it is what marks the email as processed (there is no state file), and it
-# shows the reviewer that the agent read it and why it wrote nothing.
+# shows the reviewer that the agent read it and wrote nothing. No free text from the
+# model, only two values that Draft restricts to a closed list: its notes can quote
+# an attack or the client's history, and a draft can end up sent
 NO_REPLY_NOTE = (
-    "[NO REPLY DRAFTED - DO NOT SEND]\n"
-    "The agent classified this email as one that doesn't need a reply (spam, "
-    "advertising or an automated message), so it wrote no answer.\n"
-    "Delete this draft, or write the reply yourself if the classification is wrong.\n\n"
-    "Why: {reason}"
+    "[SIN RESPUESTA REDACTADA - NO ENVIAR]\n"
+    "El agente clasificó este mail como uno que no necesita respuesta (spam, "
+    "publicidad o un mensaje automático), así que no redactó ninguna.\n"
+    "Podés dejarlo: mientras exista, el mail no se vuelve a procesar. "
+    "Si la clasificación está mal, escribí vos la respuesta.\n\n"
+    "Tema: {intent} | Urgencia: {urgency}"
 )
 
 
@@ -352,5 +355,5 @@ async def _draft(
     draft.internal_notes = alert_first(draft.internal_notes)
     if not draft.needs_reply:
         # Fixed text written here, not by Claude: nothing to invent, nothing to send
-        draft.draft = NO_REPLY_NOTE.format(reason=draft.internal_notes)
+        draft.draft = NO_REPLY_NOTE.format(intent=draft.intent, urgency=draft.urgency)
     return draft

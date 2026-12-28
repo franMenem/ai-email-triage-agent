@@ -696,6 +696,36 @@ def test_the_alert_goes_above_the_reply_to_note(known_client):
     ]
 
 
+NO_REPLY_TEXT = (
+    "[SIN RESPUESTA REDACTADA - NO ENVIAR]\n"
+    "El agente clasificó este mail como uno que no necesita respuesta (spam, "
+    "publicidad o un mensaje automático), así que no redactó ninguna.\n"
+    "Podés dejarlo: mientras exista, el mail no se vuelve a procesar. "
+    "Si la clasificación está mal, escribí vos la respuesta."
+    "\n\nTema: other | Urgencia: low"
+)
+
+
+@pytest.mark.parametrize(
+    "notes, expected",
+    [
+        ("SECRET-NOTE", NO_REPLY_TEXT),
+        ("ALERT: SECRET-NOTE", f"{ALERT_LINE}\n\n{NO_REPLY_TEXT}"),
+    ],
+)
+def test_no_reply_with_history_puts_no_text_of_the_model_anywhere(
+    known_client, monkeypatch, capsys, notes, expected
+):
+    answer = draft(needs_reply=False, draft="", internal_notes=notes)
+    monkeypatch.setattr(drafter, "client", FakeClaude(answer=answer.model_dump_json()))
+    inbox = ReplyingInbox()
+    process(inbox, drafter.draft_reply)
+    assert inbox.drafts == [(expected, {"reply_to_sender": True})]
+    out = capsys.readouterr().out
+    assert "SECRET-NOTE" not in out
+    assert "Intent: other | Urgency: low" in out and "No reply needed" in out
+
+
 @pytest.mark.parametrize(
     "error",
     [

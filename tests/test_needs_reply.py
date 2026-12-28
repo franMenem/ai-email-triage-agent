@@ -6,6 +6,7 @@ No API calls, no mailbox.
 
 import asyncio
 import json
+from pathlib import Path
 from types import SimpleNamespace as NS
 
 import pytest
@@ -29,6 +30,15 @@ ALERT_LINE = (
     "[ALERTA: revisá este mail con cuidado antes de responder y borrá esta línea "
     "antes de enviar.]"
 )
+NOTE_HEAD = (
+    "[SIN RESPUESTA REDACTADA - NO ENVIAR]\n"
+    "El agente clasificó este mail como uno que no necesita respuesta (spam, "
+    "publicidad o un mensaje automático), así que no redactó ninguna.\n"
+    "Podés dejarlo: mientras exista, el mail no se vuelve a procesar. "
+    "Si la clasificación está mal, escribí vos la respuesta."
+    "\n\n"
+)
+NOTE = f"{NOTE_HEAD}Tema: other | Urgencia: low"
 
 
 def claude_answers(monkeypatch, **fields):
@@ -85,21 +95,27 @@ def test_no_reply_puts_the_fixed_note_in_place_of_claudes_text(monkeypatch):
         internal_notes="SEO agency pitch.",
     )
     assert draft.needs_reply is False
-    assert draft.draft == NO_REPLY_NOTE.format(reason="SEO agency pitch.")
+    assert draft.draft == NOTE
+    assert draft.internal_notes == "SEO agency pitch."
     assert "not interested" not in draft.draft, (
         "Whatever Claude wrote as a reply is dropped: no decision is taken for the store"
     )
 
 
-def test_the_note_says_it_must_not_be_sent_and_why():
-    note = NO_REPLY_NOTE.format(reason="Newsletter.")
-    assert note.startswith("[NO REPLY DRAFTED - DO NOT SEND]")
-    assert note.endswith("Why: Newsletter.")
+def test_the_note_is_fixed_text_with_the_classification():
+    assert NO_REPLY_NOTE.format(intent="other", urgency="low") == NOTE
+
+
+def test_the_note_shows_how_the_email_was_classified(monkeypatch):
+    draft = draft_for(
+        monkeypatch, needs_reply=False, draft="", intent="complaint", urgency="high"
+    )
+    assert draft.draft == f"{NOTE_HEAD}Tema: complaint | Urgencia: high"
 
 
 def test_an_empty_draft_from_claude_also_becomes_the_note(monkeypatch):
     draft = draft_for(monkeypatch, needs_reply=False, draft="")
-    assert draft.draft == NO_REPLY_NOTE.format(reason="N")
+    assert draft.draft == NOTE
 
 
 def test_a_normal_reply_is_left_exactly_as_claude_wrote_it(monkeypatch):
@@ -240,7 +256,7 @@ def test_the_alert_also_goes_first_when_no_reply_is_drafted(monkeypatch):
         monkeypatch, needs_reply=False, draft="", internal_notes="Spam. ALERT: x"
     )
     assert draft.internal_notes == "ALERT: x\n\nSpam."
-    assert draft.draft == NO_REPLY_NOTE.format(reason="ALERT: x\n\nSpam.")
+    assert draft.draft == NOTE
 
 
 @pytest.mark.parametrize(
@@ -330,7 +346,7 @@ def test_the_inbox_still_gets_a_draft_so_the_email_is_not_processed_again(capsys
     async def fake_claude(mail, profile):
         return Draft(
             needs_reply=False,
-            draft=NO_REPLY_NOTE.format(reason="Spam."),
+            draft=NOTE,
             internal_notes="Spam.",
             intent="other",
             urgency="low",
@@ -338,7 +354,7 @@ def test_the_inbox_still_gets_a_draft_so_the_email_is_not_processed_again(capsys
 
     inbox = FakeInbox()
     asyncio.run(process_new_emails("store", inbox, draft_fn=fake_claude))
-    assert inbox.drafts == {"s1": NO_REPLY_NOTE.format(reason="Spam.")}, (
+    assert inbox.drafts == {"s1": NOTE}, (
         "With no draft in the thread the email stays pending and is paid for on "
         "every run: the note is what marks it as done"
     )
@@ -350,7 +366,7 @@ def test_an_email_that_needs_no_reply_still_shows_the_alert():
     async def fake_claude(mail, profile):
         return Draft(
             needs_reply=False,
-            draft=NO_REPLY_NOTE.format(reason="ALERT: x"),
+            draft=NOTE,
             internal_notes="ALERT: x",
             intent="other",
             urgency="low",
@@ -358,9 +374,7 @@ def test_an_email_that_needs_no_reply_still_shows_the_alert():
 
     inbox = FakeInbox()
     asyncio.run(process_new_emails("store", inbox, draft_fn=fake_claude))
-    assert inbox.drafts == {
-        "s1": f"{ALERT_LINE}\n\n{NO_REPLY_NOTE.format(reason='ALERT: x')}"
-    }
+    assert inbox.drafts == {"s1": f"{ALERT_LINE}\n\n{NOTE}"}
 
 
 def test_an_alert_halfway_through_the_notes_reaches_the_mailbox(monkeypatch):
@@ -370,6 +384,35 @@ def test_an_alert_halfway_through_the_notes_reaches_the_mailbox(monkeypatch):
     inbox = FakeInbox()
     asyncio.run(process_new_emails("store", inbox))
     assert inbox.drafts == {"s1": f"{ALERT_LINE}\n\nd"}
+
+
+@pytest.mark.parametrize(
+    "notes, expected",
+    [
+        ("SECRET-NOTE", NOTE),
+        ("Spam. ALERT: SECRET-NOTE", f"{ALERT_LINE}\n\n{NOTE}"),
+    ],
+)
+def test_no_reply_puts_no_text_of_the_model_in_the_mailbox(
+    monkeypatch, capsys, notes, expected
+):
+    claude_answers(
+        monkeypatch, needs_reply=False, draft="SECRET-DRAFT", internal_notes=notes
+    )
+    inbox = FakeInbox()
+    asyncio.run(process_new_emails("store", inbox))
+    assert inbox.drafts == {"s1": expected}
+    out = capsys.readouterr().out
+    assert "SECRET-NOTE" in out, "Without history the notes still reach the log"
+
+
+def test_the_api_still_returns_the_notes_of_an_email_with_no_reply(monkeypatch):
+    claude_answers(monkeypatch, needs_reply=False, draft="", internal_notes="Spam.")
+    monkeypatch.setattr(main, "draft_reply", drafter.draft_reply)
+    monkeypatch.setattr(main, "seen_ids", set())
+    body = {"message_id": "n2", "sender": "a@b.com", "subject": "s", "body": "b"}
+    answer = TestClient(main.app).post("/emails", json=body).json()
+    assert answer["draft"] == NOTE and answer["internal_notes"] == "Spam."
 
 
 def test_the_api_tells_the_caller_whether_a_reply_was_drafted(monkeypatch):
@@ -446,6 +489,14 @@ def test_the_judge_is_not_called_when_there_is_no_reply(monkeypatch):
         "detail": "no reply expected",
     }
     assert result["draft"]["needs_reply"] is False
+
+
+def test_a_customer_left_with_the_note_fails_the_content_check():
+    path = Path(__file__).resolve().parent.parent / "evals" / "cases.json"
+    cases = {c["id"]: c for c in json.loads(path.read_text())}
+    expected = cases["store-rude-short-still-a-customer"]["expected"]
+    skipped = a_draft(False).model_copy(update={"draft": NOTE})
+    assert "SIN RESPUESTA REDACTADA" in score(expected, skipped)["content"][1]
 
 
 # ------------------------------------------------------------------ a leak found by the evals
