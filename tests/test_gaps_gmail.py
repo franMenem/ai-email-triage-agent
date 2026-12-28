@@ -415,6 +415,7 @@ def test_gmail_read_email_gives_sender_subject_body_without_quote_and_thread():
     )
     assert mail.thread.index("Can we meet?") < mail.thread.index("Tuesday?")
     assert "Tuesday works" not in mail.thread
+    assert (mail.owner_replied, mail.since_owner_reply) == (True, 0)
 
 
 def test_gmail_read_email_without_subject_or_body():

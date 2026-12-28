@@ -37,6 +37,7 @@ from agent.mail.core import (
     email_to_answer,
     format_thread,
     looks_automated,
+    owner_reply_facts,
     strip_quoted,
 )
 from agent.models import Email
@@ -251,12 +252,17 @@ class OutlookInbox:
             thread.append(
                 (f"{name} <{address}>", full["receivedDateTime"], text_of(full))
             )
+        replied, since = owner_reply_facts(
+            to_thread_messages(conversation, self._me_address), message_id
+        )
         return Email(
             message_id=message_id,
             sender=sender_of(message)[1],
             subject=message.get("subject") or "",
             body=strip_quoted(text_of(message)),
             thread=format_thread(thread),
+            owner_replied=replied,
+            since_owner_reply=since,
         )
 
     def create_draft(self, message_id, text):

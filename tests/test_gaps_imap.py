@@ -388,6 +388,7 @@ def test_read_email_thread_is_oldest_first_without_drafts_or_the_current_email()
     assert t.startswith(
         "From: Mark <mark@x.com>\nDate: Wed, 04 Nov 2026 10:00:00 -0300\nFirst question"
     )
+    assert (mail.owner_replied, mail.since_owner_reply) == (True, 1)
 
 
 def test_read_email_and_create_draft_work_on_a_fresh_connection():

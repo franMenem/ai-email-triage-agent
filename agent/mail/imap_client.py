@@ -43,6 +43,7 @@ from agent.mail.core import (
     format_thread,
     html_to_text,
     looks_automated,
+    owner_reply_facts,
     strip_quoted,
 )
 from agent.models import Email
@@ -284,12 +285,17 @@ class ImapInbox:
             for r in earlier
         ]
         _, sender = parseaddr(record.headers.get("from", ""))
+        replied, since = owner_reply_facts(
+            [self._to_thread_message(r) for r in self._groups[message_id]], message_id
+        )
         return Email(
             message_id=message_id,
             sender=sender,
             subject=record.headers.get("subject", ""),
             body=strip_quoted(body_text(self._fetch_full(message_id))),
             thread=format_thread(thread),
+            owner_replied=replied,
+            since_owner_reply=since,
         )
 
     def create_draft(self, message_id, text):

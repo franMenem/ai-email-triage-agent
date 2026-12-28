@@ -82,7 +82,9 @@ seen_ids = set()
 async def receive(email: Email):
     try:
         if email.message_id not in seen_ids:
-            draft = await draft_reply(email)
+            # Only an inbox can vouch for these: what the caller sends is dropped
+            unknown = {"owner_replied": None, "since_owner_reply": 0}
+            draft = await draft_reply(email.model_copy(update=unknown))
             seen_ids.add(email.message_id)
             return {
                 "status": "received",

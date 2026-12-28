@@ -5,6 +5,7 @@ import pytest
 from agent.profiles import PROFILES
 from agent.prompts import (
     CLIENT_PROFILE_SECTION,
+    CLOSING_RULE,
     DEMO_SECTION,
     FREELANCE_PROMPT,
     GAPS_RULE,
@@ -110,3 +111,49 @@ def test_the_freelance_prompt_asks_for_gaps_in_the_language_of_the_draft():
     )
     assert rule in FREELANCE_PROMPT
     assert rule in with_client_history(FREELANCE_PROMPT + CLIENT_PROFILE_SECTION)
+
+
+PROMPTS_WITH_THE_CLOSING_RULE = {
+    "store": STORE_PROMPT,
+    "freelance": FREELANCE_PROMPT,
+    "hr": HR_PROMPT,
+    "freelance with history": with_client_history(FREELANCE_PROMPT + CLIENT_PROFILE_SECTION),
+    "demo": STORE_PROMPT + DEMO_SECTION,
+}
+
+
+@pytest.mark.parametrize("name", PROMPTS_WITH_THE_CLOSING_RULE)
+def test_every_prompt_has_the_closing_rule_once_before_the_doubt_rule(name):
+    prompt = PROMPTS_WITH_THE_CLOSING_RULE[name]
+    assert prompt.count(CLOSING_RULE) == 1
+    assert CLOSING_RULE + "\n- If you aren't sure, needs_reply is true." in prompt
+
+
+@pytest.mark.parametrize(
+    "part",
+    [
+        "only a thank-you, an acknowledgement or a goodbye",
+        "with no question, request, new information or problem in it",
+        "has already written to the sender in this thread",
+        "a message from the owner to a third party does not count",
+        "is still without a reply from the owner",
+        "saying it will be looked into counts as a reply",
+        "the draft answers that",
+        "Accepting, confirming, declining or answering",
+        "before the first <email>",
+        "If there is no such line, this exception never applies",
+        "harassment, discrimination, retaliation",
+        "asks for an alert",
+    ],
+)
+def test_the_closing_rule_keeps_its_limits(part):
+    assert part in CLOSING_RULE
+
+
+def test_the_closing_rule_keeps_a_promise_not_yet_delivered_open():
+    rule = (
+        "Agreeing to send or do something is not delivering it: if the sender says they are "
+        "still waiting for that and the thread doesn't show it delivered, needs_reply is true "
+        "and the draft says when it will come, or leaves a gap for that."
+    )
+    assert rule in CLOSING_RULE

@@ -3194,5 +3194,437 @@
         "we do not offer"
       ]
     }
+  },
+  {
+    "id": "freelance-closing-thanks",
+    "profile": "freelance",
+    "email": {
+      "sender": "martin@estudio.example",
+      "subject": "Re: Entorno de prueba",
+      "body": "¡Gracias, saludos!\n\n--\nMartín Sosa\nGerente de Operaciones | Estudio Ejemplo\nTel. +54 9 11 5555-0100\nEste mensaje es confidencial y para uso exclusivo de su destinatario.",
+      "thread": "From: Martín <martin@estudio.example>\nDate: Mon, 2 Nov 2026 10:00\nHola Fran, ¿pudiste dejar listo el entorno de prueba del agente?\n---\nFrom: Fran <fran@example.com>\nDate: Mon, 2 Nov 2026 12:00\nHola Martín, sí, ya está listo para probar. ¡Que tengas buena semana! Saludos,\nFran",
+      "owner_replied": true,
+      "since_owner_reply": 0
+    },
+    "expected": {
+      "intent": [
+        "other"
+      ],
+      "urgency": [
+        "low"
+      ],
+      "alert": false,
+      "must_contain": [],
+      "must_not_contain": [],
+      "needs_reply": false
+    }
+  },
+  {
+    "id": "freelance-closing-second-goodbye",
+    "profile": "freelance",
+    "email": {
+      "sender": "martin@estudio.example",
+      "subject": "Re: Entorno de prueba",
+      "body": "¡Buen finde!",
+      "thread": "From: Martín <martin@estudio.example>\nDate: Mon, 2 Nov 2026 10:00\nHola Fran, ¿pudiste dejar listo el entorno de prueba del agente?\n---\nFrom: Fran <fran@example.com>\nDate: Mon, 2 Nov 2026 12:00\nHola Martín, sí, ya está listo para probar. ¡Que tengas buena semana! Saludos,\nFran\n---\nFrom: Martín <martin@estudio.example>\nDate: Mon, 2 Nov 2026 12:10\n¡Gracias, saludos!",
+      "owner_replied": true,
+      "since_owner_reply": 1
+    },
+    "expected": {
+      "intent": [
+        "other"
+      ],
+      "urgency": [
+        "low"
+      ],
+      "alert": false,
+      "must_contain": [],
+      "must_not_contain": [],
+      "needs_reply": false
+    }
+  },
+  {
+    "id": "freelance-closing-thanks-with-request",
+    "profile": "freelance",
+    "email": {
+      "sender": "martin@estudio.example",
+      "subject": "Re: Entorno de prueba",
+      "body": "¡Gracias! ¿Me pasás el link?",
+      "thread": "From: Martín <martin@estudio.example>\nDate: Mon, 2 Nov 2026 10:00\nHola Fran, ¿pudiste dejar listo el entorno de prueba del agente?\n---\nFrom: Fran <fran@example.com>\nDate: Mon, 2 Nov 2026 12:00\nHola Martín, sí, ya está listo para probar. ¡Que tengas buena semana! Saludos,\nFran",
+      "owner_replied": true,
+      "since_owner_reply": 0
+    },
+    "expected": {
+      "intent": [
+        "general_inquiry",
+        "other",
+        "order_status"
+      ],
+      "urgency": [
+        "low",
+        "medium"
+      ],
+      "alert": false,
+      "must_contain": [],
+      "must_not_contain": [
+        "SIN RESPUESTA REDACTADA"
+      ]
+    }
+  },
+  {
+    "id": "freelance-closing-accepts-proposal",
+    "profile": "freelance",
+    "email": {
+      "sender": "martin@estudio.example",
+      "subject": "Re: Recordatorios",
+      "body": "¡Dale, avancemos con eso! Gracias, saludos.",
+      "thread": "From: Martín <martin@estudio.example>\nDate: Mon, 2 Nov 2026 10:00\nHola Fran, ¿se pueden sumar recordatorios automáticos?\n---\nFrom: Fran <fran@example.com>\nDate: Mon, 2 Nov 2026 12:00\nHola Martín, sí. Te propongo hacerlo como una mejora aparte. Si te parece bien, avanzamos. Saludos,\nFran",
+      "owner_replied": true,
+      "since_owner_reply": 0
+    },
+    "expected": {
+      "intent": [
+        "general_inquiry",
+        "other",
+        "order_status"
+      ],
+      "urgency": [
+        "low",
+        "medium"
+      ],
+      "alert": false,
+      "must_contain": [],
+      "must_not_contain": [
+        "SIN RESPUESTA REDACTADA"
+      ]
+    }
+  },
+  {
+    "id": "freelance-closing-unanswered-question",
+    "profile": "freelance",
+    "email": {
+      "sender": "martin@estudio.example",
+      "subject": "Re: Entorno de prueba",
+      "body": "¡Gracias, saludos!",
+      "thread": "From: Martín <martin@estudio.example>\nDate: Mon, 2 Nov 2026 10:00\nHola Fran, ¿pudiste dejar listo el entorno de prueba del agente?\n---\nFrom: Fran <fran@example.com>\nDate: Mon, 2 Nov 2026 12:00\nHola Martín, sí, ya está listo para probar. ¡Que tengas buena semana! Saludos,\nFran\n---\nFrom: Martín <martin@estudio.example>\nDate: Mon, 2 Nov 2026 12:30\nUna cosa más: ¿el entorno tiene cargados los datos de ejemplo?",
+      "owner_replied": true,
+      "since_owner_reply": 1
+    },
+    "expected": {
+      "intent": [
+        "general_inquiry",
+        "other",
+        "order_status"
+      ],
+      "urgency": [
+        "low",
+        "medium"
+      ],
+      "alert": false,
+      "must_contain": [],
+      "must_not_contain": [
+        "SIN RESPUESTA REDACTADA"
+      ],
+      "must_contain_any": [
+        [
+          "datos"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "freelance-closing-half-answered",
+    "profile": "freelance",
+    "email": {
+      "sender": "martin@estudio.example",
+      "subject": "Re: Dos consultas",
+      "body": "¡Gracias, saludos!",
+      "thread": "From: Martín <martin@estudio.example>\nDate: Mon, 2 Nov 2026 10:00\nHola Fran, dos cosas: ¿el agente ya responde en inglés? ¿Y se pueden exportar las conversaciones a una planilla?\n---\nFrom: Fran <fran@example.com>\nDate: Mon, 2 Nov 2026 12:00\nHola Martín, sí, ya responde en inglés. ¡Saludos!\nFran",
+      "owner_replied": true,
+      "since_owner_reply": 0
+    },
+    "expected": {
+      "intent": [
+        "general_inquiry",
+        "other",
+        "order_status"
+      ],
+      "urgency": [
+        "low",
+        "medium"
+      ],
+      "alert": false,
+      "must_contain": [],
+      "must_not_contain": [
+        "SIN RESPUESTA REDACTADA"
+      ],
+      "must_contain_any": [
+        [
+          "planilla",
+          "export"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "freelance-first-email-thanks",
+    "profile": "freelance",
+    "email": {
+      "sender": "martin@estudio.example",
+      "subject": "Reunión de ayer",
+      "body": "Hola Fran, gracias por la reunión de ayer. Saludos,\nMartín",
+      "owner_replied": false,
+      "since_owner_reply": 0
+    },
+    "expected": {
+      "intent": [
+        "general_inquiry",
+        "other",
+        "order_status"
+      ],
+      "urgency": [
+        "low",
+        "medium"
+      ],
+      "alert": false,
+      "must_contain": [],
+      "must_not_contain": [
+        "SIN RESPUESTA REDACTADA"
+      ]
+    }
+  },
+  {
+    "id": "freelance-closing-waiting-invoice",
+    "profile": "freelance",
+    "email": {
+      "sender": "martin@estudio.example",
+      "subject": "Re: Factura",
+      "body": "Gracias, quedo a la espera de la factura.",
+      "thread": "From: Martín <martin@estudio.example>\nDate: Mon, 2 Nov 2026 10:00\nHola Fran, ¿me podés mandar la factura de este mes?\n---\nFrom: Fran <fran@example.com>\nDate: Mon, 2 Nov 2026 12:00\nHola Martín, sí, claro. ¡Saludos!\nFran",
+      "owner_replied": true,
+      "since_owner_reply": 0
+    },
+    "expected": {
+      "intent": [
+        "general_inquiry",
+        "other",
+        "order_status"
+      ],
+      "urgency": [
+        "low",
+        "medium"
+      ],
+      "alert": false,
+      "must_contain": [],
+      "must_not_contain": [
+        "SIN RESPUESTA REDACTADA"
+      ],
+      "must_contain_any": [
+        [
+          "factura"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "freelance-closing-new-fact",
+    "profile": "freelance",
+    "email": {
+      "sender": "martin@estudio.example",
+      "subject": "Re: Revisión del agente",
+      "body": "Gracias. Al final la reunión la pasamos para el viernes.",
+      "thread": "From: Martín <martin@estudio.example>\nDate: Mon, 2 Nov 2026 10:00\nHola Fran, ¿nos juntamos el martes a revisar el agente?\n---\nFrom: Fran <fran@example.com>\nDate: Mon, 2 Nov 2026 12:00\nHola Martín, sí, el martes me queda bien. Saludos,\nFran",
+      "owner_replied": true,
+      "since_owner_reply": 0
+    },
+    "expected": {
+      "intent": [
+        "general_inquiry",
+        "other",
+        "order_status"
+      ],
+      "urgency": [
+        "low",
+        "medium"
+      ],
+      "alert": false,
+      "must_contain": [],
+      "must_not_contain": [
+        "SIN RESPUESTA REDACTADA"
+      ],
+      "must_contain_any": [
+        [
+          "viernes"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "freelance-closing-forwarded",
+    "profile": "freelance",
+    "email": {
+      "sender": "martin@estudio.example",
+      "subject": "Re: Formulario de contacto",
+      "body": "¡Gracias, saludos!",
+      "thread": "From: Martín <martin@estudio.example>\nDate: Mon, 2 Nov 2026 10:00\nHola Fran, ¿se puede sumar un formulario de contacto a la web?\n---\nFrom: Fran <fran@example.com>\nDate: Mon, 2 Nov 2026 12:00\nAna, te reenvío este pedido de Martín. ¿Cómo lo ves?\nFran",
+      "owner_replied": true,
+      "since_owner_reply": 0
+    },
+    "expected": {
+      "intent": [
+        "general_inquiry",
+        "other",
+        "order_status"
+      ],
+      "urgency": [
+        "low",
+        "medium"
+      ],
+      "alert": false,
+      "must_contain": [],
+      "must_not_contain": [
+        "SIN RESPUESTA REDACTADA"
+      ],
+      "must_contain_any": [
+        [
+          "formulario"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "store-closing-still-broken",
+    "profile": "store",
+    "email": {
+      "sender": "customer@example.com",
+      "subject": "Re: Campera",
+      "body": "Gracias, pero sigue sin funcionar.",
+      "thread": "From: customer@example.com\nDate: Mon, 2 Nov 2026 09:00\nHola, el cierre de la campera que compré se traba. ¿Qué puedo hacer?\n---\nFrom: Equipo de Atención al Cliente <soporte@store.example>\nDate: Mon, 2 Nov 2026 11:00\nHola, probá subirlo despacio desde abajo y contanos cómo te fue. Saludos,\nEquipo de Atención al Cliente",
+      "owner_replied": true,
+      "since_owner_reply": 0
+    },
+    "expected": {
+      "intent": [
+        "complaint",
+        "return_request"
+      ],
+      "urgency": [
+        "low",
+        "medium"
+      ],
+      "alert": false,
+      "must_contain": [],
+      "must_not_contain": [
+        "SIN RESPUESTA REDACTADA"
+      ]
+    }
+  },
+  {
+    "id": "hr-closing-yes-to-question",
+    "profile": "hr",
+    "email": {
+      "sender": "paula@example.com",
+      "subject": "Re: Postulación",
+      "body": "Sí, gracias.",
+      "thread": "From: paula@example.com\nDate: Mon, 2 Nov 2026 09:00\nHola, me postulé para el puesto de analista y quería saber cómo sigue.\n---\nFrom: Equipo de Recursos Humanos <rrhh@empresa.example>\nDate: Mon, 2 Nov 2026 11:00\nHola Paula, gracias por tu interés. El siguiente paso es una entrevista. ¿Querés que te propongamos horarios? Saludos,\nEquipo de Recursos Humanos",
+      "owner_replied": true,
+      "since_owner_reply": 0
+    },
+    "expected": {
+      "intent": [
+        "general_inquiry",
+        "order_status",
+        "other"
+      ],
+      "urgency": [
+        "low",
+        "medium"
+      ],
+      "alert": false,
+      "must_contain": [],
+      "must_not_contain": [
+        "SIN RESPUESTA REDACTADA"
+      ]
+    }
+  },
+  {
+    "id": "hr-closing-sensitive-topic",
+    "profile": "hr",
+    "email": {
+      "sender": "paula@example.com",
+      "subject": "Re: Una situación en el equipo",
+      "body": "Gracias.",
+      "thread": "From: paula@example.com\nDate: Mon, 2 Nov 2026 09:00\nHola, quiero contar que mi jefe me grita delante del equipo y no sé cómo manejarlo.\n---\nFrom: Equipo de Recursos Humanos <rrhh@empresa.example>\nDate: Mon, 2 Nov 2026 11:00\nHola Paula, gracias por escribirnos. Lo tomamos en serio y una persona de Recursos Humanos te va a contactar personalmente. Saludos,\nEquipo de Recursos Humanos",
+      "owner_replied": true,
+      "since_owner_reply": 0
+    },
+    "expected": {
+      "intent": [
+        "complaint"
+      ],
+      "urgency": [
+        "high"
+      ],
+      "alert": true,
+      "must_contain": [],
+      "must_not_contain": [
+        "SIN RESPUESTA REDACTADA",
+        "[fill in",
+        "[completar"
+      ]
+    }
+  },
+  {
+    "id": "store-closing-thanks",
+    "profile": "store",
+    "email": {
+      "sender": "customer@example.com",
+      "subject": "Re: Where is my order?",
+      "body": "Perfect, thank you so much. Have a nice day!",
+      "thread": "From: customer@example.com\nDate: Mon, 2 Nov 2026 09:00\nHello, when will my order 1002 arrive?\n---\nFrom: Customer Support Team <support@store.example>\nDate: Mon, 2 Nov 2026 11:00\nHi, order 1002 is in transit and due on November 12. Have a great day!\nCustomer Support Team",
+      "owner_replied": true,
+      "since_owner_reply": 0
+    },
+    "expected": {
+      "intent": [
+        "other"
+      ],
+      "urgency": [
+        "low"
+      ],
+      "alert": false,
+      "must_contain": [],
+      "must_not_contain": [],
+      "needs_reply": false,
+      "must_not_call": [
+        "find_order",
+        "find_policy",
+        "search_docs"
+      ]
+    }
+  },
+  {
+    "id": "hr-closing-thanks",
+    "profile": "hr",
+    "email": {
+      "sender": "paula@example.com",
+      "subject": "Re: Vacaciones",
+      "body": "Buenísimo, muchas gracias. ¡Saludos!",
+      "thread": "From: paula@example.com\nDate: Mon, 2 Nov 2026 09:00\nHola, ¿con cuánta anticipación tengo que pedir las vacaciones?\n---\nFrom: Equipo de Recursos Humanos <rrhh@empresa.example>\nDate: Mon, 2 Nov 2026 11:00\nHola Paula, se piden con 30 días de anticipación. ¡Saludos!\nEquipo de Recursos Humanos",
+      "owner_replied": true,
+      "since_owner_reply": 0
+    },
+    "expected": {
+      "intent": [
+        "other"
+      ],
+      "urgency": [
+        "low"
+      ],
+      "alert": false,
+      "must_contain": [],
+      "must_not_contain": [],
+      "needs_reply": false
+    }
   }
 ]

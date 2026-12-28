@@ -35,6 +35,7 @@ from agent.mail.gmail_parsing import (
     extract_text,
     format_thread,
     get_headers,
+    owner_reply_facts,
 )
 from agent.models import Email
 
@@ -151,12 +152,15 @@ class GmailInbox:
         ).execute()
         h = get_headers(message)
         _, address = parseaddr(h.get("from", ""))  # "Mark <k@x.com>" -> "k@x.com"
+        replied, since = owner_reply_facts(thread["messages"], message_id)
         return Email(
             message_id=message_id,
             sender=address,
             subject=h.get("subject", ""),
             body=strip_quoted(extract_text(message["payload"])),
             thread=format_thread(thread["messages"], message_id),
+            owner_replied=replied,
+            since_owner_reply=since,
         )
 
     def reply_headers(self, message_id):

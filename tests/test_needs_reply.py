@@ -33,7 +33,9 @@ ALERT_LINE = (
 NOTE_HEAD = (
     "[SIN RESPUESTA REDACTADA - NO ENVIAR]\n"
     "El agente clasificó este mail como uno que no necesita respuesta (spam, "
-    "publicidad o un mensaje automático), así que no redactó ninguna.\n"
+    "publicidad, un mensaje automático o un cierre de cortesía que ya no pide "
+    "nada), así que no redactó ninguna.\n"
+    "El agente no ve adjuntos: si esperabas uno de este remitente, revisalo antes de descartar el mail.\n"
     "Podés dejarlo: mientras exista, el mail no se vuelve a procesar. "
     "Si la clasificación está mal, escribí vos la respuesta."
     "\n\n"

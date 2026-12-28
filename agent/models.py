@@ -11,6 +11,10 @@ class Email(BaseModel):
     thread: str = (
         ""  # earlier messages of the same thread, oldest first ("" if it's the first)
     )
+    # Filled in by the inboxes (mail/core.py, owner_reply_facts). None: not known
+    owner_replied: bool | None = None
+    # Earlier messages written by others after the owner's last reply
+    since_owner_reply: int = 0
 
 
 # What Claude must answer. drafter.py builds the JSON schema for Claude's structured

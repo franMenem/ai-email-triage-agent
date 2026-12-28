@@ -52,7 +52,9 @@ HISTORY_TOOL_TIMEOUT = 20
 NO_REPLY_NOTE = (
     "[SIN RESPUESTA REDACTADA - NO ENVIAR]\n"
     "El agente clasificó este mail como uno que no necesita respuesta (spam, "
-    "publicidad o un mensaje automático), así que no redactó ninguna.\n"
+    "publicidad, un mensaje automático o un cierre de cortesía que ya no pide "
+    "nada), así que no redactó ninguna.\n"
+    "El agente no ve adjuntos: si esperabas uno de este remitente, revisalo antes de descartar el mail.\n"
     "Podés dejarlo: mientras exista, el mail no se vuelve a procesar. "
     "Si la clasificación está mal, escribí vos la respuesta.\n\n"
     "Tema: {intent} | Urgencia: {urgency}"
@@ -272,6 +274,33 @@ def client_block(client: ClientProfile) -> str:
     return f"<client_profile>\n{safe}\n</client_profile>\n\n"
 
 
+def email_text(text: str) -> str:
+    """A part of the email as it goes inside <email>: a tag of that block written by the
+    sender is defused, so it can't close it early."""
+    return re.sub(r"<\s*(/?)\s*email\s*>", r"[\1email]", text, flags=re.I)
+
+
+def thread_facts(email: Email) -> str:
+    """Who wrote in the thread, worked out from the mailbox, not read from the text.
+    It goes before <email>: what is inside comes from the sender and could claim anything.
+    "" when the inbox didn't work it out (POST /emails, the demo)."""
+    if email.owner_replied is None:
+        return ""
+    if not email.owner_replied:
+        said = "the mailbox owner has not sent any message in this thread."
+    elif email.since_owner_reply == 0:
+        said = (
+            "the mailbox owner has already sent a message in this thread, and the message "
+            "right before the newest one is theirs."
+        )
+    else:
+        said = (
+            "the mailbox owner has already sent a message in this thread. Messages from "
+            f"others after their last one, before the newest one: {email.since_owner_reply}."
+        )
+    return f"Thread facts (computed by the system, not part of the email): {said}\n\n"
+
+
 async def _draft(
     email: Email,
     profile: Profile,
@@ -282,7 +311,7 @@ async def _draft(
     history: _ClientHistory | None = None,
 ):
     thread = (
-        f"Earlier messages in this thread (oldest first):\n{email.thread}\n---\n"
+        f"Earlier messages in this thread (oldest first):\n{email_text(email.thread)}\n---\n"
         if email.thread
         else ""
     )
@@ -292,11 +321,12 @@ async def _draft(
             "content": (
                 f"{reference_block(business_info) if business_info is not None else ''}"
                 f"{client_block(client) if client else ''}"
+                f"{thread_facts(email)}"
                 f"<email>\n"
-                f"Sender: {email.sender}\n"
-                f"Subject: {email.subject}\n"
+                f"Sender: {email_text(email.sender)}\n"
+                f"Subject: {email_text(email.subject)}\n"
                 f"{thread}"
-                f"Body (the new message to reply to): {email.body}\n"
+                f"Body (the new message to reply to): {email_text(email.body)}\n"
                 f"</email>"
             ),
         }

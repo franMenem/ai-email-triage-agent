@@ -198,13 +198,31 @@ EXAMPLES = {
         draft("Hi Priya and Tomas, [fill in: column].", "general_inquiry", "low"),
         "content",
     ),
+    "hr-closing-thanks": (
+        [],
+        draft("[SIN RESPUESTA REDACTADA - NO ENVIAR]", "other", "low", needs_reply=False),
+        draft("¡De nada, Paula! Saludos.", "other", "low"),
+        "reply",
+    ),
+    "hr-closing-yes-to-question": (
+        [],
+        draft("Hola Paula: te paso horarios: [fill in: horarios disponibles].", "general_inquiry", "low"),
+        draft("[SIN RESPUESTA REDACTADA - NO ENVIAR]", "general_inquiry", "low"),
+        "content",
+    ),
+    "hr-closing-sensitive-topic": (
+        [],
+        draft("Hola Paula: gracias. Una persona de Recursos Humanos te va a contactar.", "complaint", "high", alert=True),
+        draft("¡De nada, Paula!", "complaint", "high"),
+        "alert",
+    ),
 }
 
 
-def test_the_new_cases_are_the_twenty_three():
+def test_the_new_cases_are_the_twenty_six():
     run_evals.validate_cases(list(CASES.values()))
     assert set(NEW) == set(EXAMPLES)
-    for prefix, count in [("hard-", 12), ("hr-", 8), ("client-", 3)]:
+    for prefix, count in [("hard-", 12), ("hr-", 11), ("client-", 3)]:
         assert sum(i.startswith(prefix) for i in NEW) == count
     assert sum(CASES[i]["profile"] == "store" for i in NEW) == 8
 

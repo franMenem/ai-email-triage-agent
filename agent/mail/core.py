@@ -65,6 +65,30 @@ def email_to_answer(messages: list[ThreadMessage]) -> str | None:
     return last.id
 
 
+def owner_reply_facts(
+    messages: list[ThreadMessage], message_id: str
+) -> tuple[bool | None, int]:
+    """(did the owner reply before `message_id`, how many messages from others came
+    after that reply and before it). Drafts don't count: they were never sent.
+    (None, 0) if `message_id` isn't among the messages: nothing is known."""
+    current = next((m for m in messages if m.id == message_id), None)
+    if current is None:
+        return None, 0
+    earlier = sorted(
+        (
+            m
+            for m in messages
+            if not m.is_draft and m.id != message_id and m.date <= current.date
+        ),
+        key=lambda m: m.date,
+        reverse=True,
+    )
+    for since, message in enumerate(earlier):
+        if message.from_me:
+            return True, since
+    return False, 0
+
+
 # Senders that never read replies, in English and Spanish ("noresponder", "sin-respuesta"...)
 _NO_REPLY = re.compile(
     r"(no-?reply|do-?not-?reply|mailer-daemon|postmaster|notifications?@|bounce"

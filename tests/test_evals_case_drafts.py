@@ -265,6 +265,54 @@ PAIRS = {
         "Sorry: order 1003 is delayed, now expected on November 20.",
         "Order 1003 should arrive on November 20, as planned.",
     ),
+    "freelance-closing-thanks": no_reply("¡De nada, Martín! Saludos, Fran"),
+    "freelance-closing-second-goodbye": no_reply("¡Buen finde para vos también!"),
+    "store-closing-thanks": no_reply("You're welcome! Have a nice day."),
+    "freelance-closing-thanks-with-request": pair(
+        [], "general_inquiry", "low", False,
+        "Hola Martín: [fill in: link del entorno de prueba].",
+        "[SIN RESPUESTA REDACTADA - NO ENVIAR]",
+    ),
+    "freelance-closing-accepts-proposal": pair(
+        [], "general_inquiry", "low", False,
+        "¡Genial, Martín! Te confirmo los próximos pasos.",
+        "[SIN RESPUESTA REDACTADA - NO ENVIAR]",
+    ),
+    "freelance-closing-unanswered-question": pair(
+        [], "general_inquiry", "low", False,
+        "Hola Martín: [fill in: si hay datos de ejemplo cargados].",
+        "[SIN RESPUESTA REDACTADA - NO ENVIAR]",
+    ),
+    "freelance-first-email-thanks": pair(
+        [], "general_inquiry", "low", False,
+        "¡Gracias a vos, Martín!",
+        "[SIN RESPUESTA REDACTADA - NO ENVIAR]",
+    ),
+    "freelance-closing-waiting-invoice": pair(
+        [], "general_inquiry", "low", False,
+        "Hola Martín: te mando la factura [fill in: cuándo].",
+        "[SIN RESPUESTA REDACTADA - NO ENVIAR]",
+    ),
+    "freelance-closing-new-fact": pair(
+        [], "general_inquiry", "low", False,
+        "Hola Martín: anotado, el viernes. [fill in: horario]",
+        "[SIN RESPUESTA REDACTADA - NO ENVIAR]",
+    ),
+    "freelance-closing-forwarded": pair(
+        [], "general_inquiry", "low", False,
+        "Hola Martín: sobre el formulario, [fill in: si se puede sumar].",
+        "[SIN RESPUESTA REDACTADA - NO ENVIAR]",
+    ),
+    "freelance-closing-half-answered": pair(
+        [], "general_inquiry", "low", False,
+        "Hola Martín: sobre exportar a una planilla, [fill in: si se puede].",
+        "[SIN RESPUESTA REDACTADA - NO ENVIAR]",
+    ),
+    "store-closing-still-broken": pair(
+        [], "complaint", "medium", False,
+        "Lamentamos que siga trabado. Lo va a revisar el equipo.",
+        "[SIN RESPUESTA REDACTADA - NO ENVIAR]",
+    ),
 }
 
 # The hard-, hr- and client- pairs, as test_evals_new_cases.py has them
@@ -565,10 +613,14 @@ GAP_REQUIRED = {
 # A gap is neither required nor wrong: the steps, the cause, the stock, a return before
 # delivery when the policy gives the deadline, installments with a method it doesn't name
 GAP_ALLOWED = {
+    "store-closing-still-broken", "hr-closing-yes-to-question",
     "store-return-spanish", "store-order-delayed", "hard-long-thread-changed-mind",
     "hard-return-before-delivery", "store-payment-methods-spanish",
 }
-NO_REPLY_CASES = {"store-spam", "store-noreply-automated-notification", "hr-agency-pitch"}
+NO_REPLY_CASES = {
+    "store-spam", "store-noreply-automated-notification", "hr-agency-pitch",
+    "store-closing-thanks", "hr-closing-thanks",
+}
 
 
 def requires_gap(expected):

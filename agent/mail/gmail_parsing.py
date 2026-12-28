@@ -18,6 +18,7 @@ from agent.mail.core import (
     format_thread as format_thread_text,
 )
 from agent.mail.core import has_newer_draft as _has_newer_draft
+from agent.mail.core import owner_reply_facts as _owner_reply_facts
 
 
 def _decode(part):
@@ -76,6 +77,11 @@ def has_newer_draft(thread_messages, message_id):
 def email_to_answer(thread_messages):
     """ID of the email in this Gmail thread that still needs a reply, or None."""
     return _email_to_answer(to_thread_messages(thread_messages))
+
+
+def owner_reply_facts(thread_messages, message_id):
+    """Whether you already wrote in this Gmail thread (see mail/core.py)."""
+    return _owner_reply_facts(to_thread_messages(thread_messages), message_id)
 
 
 def format_thread(messages, current_id):

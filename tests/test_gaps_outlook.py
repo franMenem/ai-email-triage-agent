@@ -321,6 +321,7 @@ def test_read_email_asks_for_text_and_prefers_unique_body_without_quotes():
     assert fetches and all(
         r[3].get("prefer") == 'outlook.body-content-type="text"' for r in fetches
     )
+    assert (mail.owner_replied, mail.since_owner_reply) == (True, 0)
 
 
 # ---------- create_draft / errors ----------
