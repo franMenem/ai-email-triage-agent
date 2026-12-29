@@ -623,3 +623,14 @@ def test_imap_draft_of_the_last_message_covers_it_whatever_the_clock_says():
         time.time() - 60,
     )
     assert ImapInbox(server, ME, "agente").list_pending() == []
+
+
+# ---------- how long an email has been pending ----------
+
+
+def test_imap_received_at_is_when_the_pending_email_arrived():
+    server = new_server()
+    ref = asked(server, age=600)
+    inbox = ImapInbox(server, ME, "agente")
+    assert inbox.list_pending() == [ref]
+    assert time.time() - inbox.received_at(ref) == pytest.approx(600, abs=60)

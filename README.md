@@ -34,7 +34,7 @@ Gmail filter ──> label "agente" ──> process_inbox.py ──> Claude ─�
 3. Claude writes the reply with a structured output: the draft, the intent (`order_status`, `return_request`, `complaint`, `general_inquiry`, `other`), the urgency (`high`, `medium`, `low`) and internal notes.
 4. The reply is saved as a draft inside the original thread, ready to edit and send. In Gmail and IMAP the draft carries the same text as plain text and as HTML, so it opens with formatting and the lines of the sent email aren't hard-wrapped.
 
-There is no state file: an email is skipped once a draft covers it or once you reply. In Gmail and IMAP a draft covers the message its `In-Reply-To` names and the earlier ones, so a follow-up isn't hidden by the draft of the previous email; a draft without that header, and every draft in Outlook, covers what arrived before it was written, so the same email never gets two drafts, but a client who writes again before you answer still gets a new one. Delete a draft and the next run writes a new one (to make the agent ignore a thread, remove its `agente` label); if the Claude call fails, no draft is created and the email is retried. This also means it can run on a server without local storage.
+There is no state file: an email is skipped once a draft covers it or once you reply. In Gmail and IMAP a draft covers the message its `In-Reply-To` names and the earlier ones, so a follow-up isn't hidden by the draft of the previous email; a draft without that header, and every draft in Outlook, covers what arrived before it was written, so the same email never gets two drafts, but a client who writes again before you answer still gets a new one. Delete a draft and the next run writes a new one (to make the agent ignore a thread, remove its `agente` label); if the Claude call fails, no draft is created and the email is retried. This also means it can run on a server without local storage. A scheduled check (`poll-inbox`) also runs a round every few hours, so a deleted draft is written again on the next one.
 
 ## Code structure
 
@@ -92,7 +92,7 @@ To make the agent ignore a thread, remove its label / category / folder (deletin
 1. Create an **app password** in your provider's security settings (required by iCloud, Yahoo, AOL, Zoho and GMX when 2FA is on; never use your normal password).
 2. `IMAP_PRESET` = `icloud` | `yahoo` | `aol` | `zoho` | `gmx` | `mailcom` | `proton` (or `IMAP_HOST` / `IMAP_PORT` for any other server), plus `IMAP_USER` and `IMAP_PASSWORD`.
 3. Create a folder `agente` and a mail rule that moves your clients' emails there (or `AGENT_FILTER=*` for the INBOX).
-4. Run `uv run --env-file .env python process_inbox.py --every 5`, or on a server turn on the schedule in `.github/workflows/poll-inbox.yml`, which calls `POST /process`.
+4. Run `uv run --env-file .env python process_inbox.py --every 5`, or on a server change the schedule in `.github/workflows/poll-inbox.yml` to `*/10 * * * *` (it calls `POST /process`).
 
 Sent and Drafts folders are found by their standard flags (`\Sent`, `\Drafts`), with the usual names as fallback. Conversations are rebuilt from the `Message-ID` / `In-Reply-To` / `References` headers, and drafts carry them, so they show up as replies.
 </details>
@@ -340,6 +340,8 @@ email gets the "agente" label ──> Gmail watch ──> Pub/Sub topic ──> 
 ```
 
 - `uv run python -m agent.mail.gmail_client --watch` starts the Gmail watch (`start_watch`). It lasts 7 days, so a GitHub Actions cron (`.github/workflows/renew-watch.yml`) calls `POST /renew-watch` every day.
+- Push notifications can be delayed or lost, so `.github/workflows/poll-inbox.yml` also calls `POST /process` every 6 hours (GitHub may start it hours late), then `GET /pending`, which returns only counts. The job fails, and GitHub emails whoever last changed the schedule, if an email has been pending for over 24 hours. Reads from Gmail are retried on transient errors; the agent adds no retry when saving a draft, so it doesn't save it again after a lost answer (the HTTP library underneath may still resend once; an extra draft is one click to delete).
+- GitHub disables scheduled workflows of a public repository after 60 days without activity: the check, the alert and the watch renewal stop together, without warning from the app.
 - `POST /gmail-webhook` answers Pub/Sub right away and runs the same processing as `process_inbox.py` in the background. A lock keeps two notifications from processing at the same time, and duplicated notifications are harmless because emails that already have a draft are skipped. The conversation is looked at again before calling Claude and before saving the draft: if you replied or the client wrote again meanwhile, nothing is saved, and the inbox is checked once more for the newer message. It narrows the race to a moment, it doesn't remove it.
 - Both endpoints are public URLs, so they require `?token=<WEBHOOK_TOKEN>` and refuse everything if it isn't configured. The token is replaced with `***` in the access logs. (A stricter option is Pub/Sub's OIDC authentication, verifying Google's signed token.)
 - On a server, the Gmail login comes from the `GMAIL_TOKEN_JSON` environment variable instead of `token.json`.

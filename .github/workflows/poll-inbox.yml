@@ -1,20 +1,54 @@
 name: poll-inbox
 
-# Only for IMAP mailboxes, which have no push notifications: asks the server to
-# check the inbox every 10 minutes. Gmail and Outlook don't need it (they use
-# webhooks), so the schedule is off: uncomment it to turn it on.
+# Backup for the push notifications, which can be delayed or lost: every 6 hours asks
+# the server to check the mailbox, and fails (so GitHub emails you) if an email has been
+# pending for more than 24 hours. An IMAP mailbox has no push: use "*/10 * * * *".
+# The logs of a public repository are public: nothing of the mailbox is printed here.
 on:
-  # schedule:
-  #   - cron: "*/10 * * * *"
+  schedule:
+    - cron: "43 1,7,13,19 * * *"  # UTC, off the start of the hour
   workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: poll-inbox
 
 jobs:
   poll:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BASE_URL: https://ai-email-triage-agent.fastapicloud.dev
     steps:
+      # --retry-max-time: no retry starts after the first minute, so the whole job stays
+      # far below timeout-minutes and ends as failed, not as cancelled
       - name: Call /process
         env:
           WEBHOOK_TOKEN: ${{ secrets.WEBHOOK_TOKEN }}
         run: >
-          curl --fail --silent --show-error -X POST
-          "https://ai-email-triage-agent.fastapicloud.dev/process?token=${WEBHOOK_TOKEN}"
+          curl --fail --silent --show-error --max-time 120 --retry 2 --retry-max-time 60
+          --output /dev/null -X POST "${BASE_URL}/process?token=${WEBHOOK_TOKEN}"
+
+      # /process answers before working: give the round time to start and finish.
+      # Skipped if the call failed: the check runs right away and the job still fails
+      - name: Wait for the round
+        run: sleep 120
+
+      # Runs even if the call above failed: a stuck email must be reported anyway
+      - name: Check for emails pending too long
+        if: ${{ !cancelled() }}
+        env:
+          WEBHOOK_TOKEN: ${{ secrets.WEBHOOK_TOKEN }}
+        run: |
+          answer=$(curl --fail --silent --show-error --max-time 300 --retry 2 \
+            --retry-max-time 60 "${BASE_URL}/pending?token=${WEBHOOK_TOKEN}")
+          if ! stale=$(jq -er '.stale | numbers' <<<"$answer" 2>/dev/null); then
+            echo "::error::The check of pending emails gave no usable answer"
+            exit 1
+          fi
+          if [ "$stale" != "0" ]; then
+            echo "::error::Some email has been pending for over 24 hours: check the mailbox and the server logs"
+            exit 1
+          fi
+          echo "No email pending for over 24 hours"

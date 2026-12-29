@@ -27,6 +27,7 @@ from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
+from googleapiclient.http import HttpRequest
 
 from agent.mail.core import ALL_MAIL, PENDING_MAX_DAYS, looks_automated, strip_quoted
 from agent.mail.gmail_parsing import (
@@ -51,12 +52,32 @@ PUBSUB_TOPIC = os.environ.get(
     "GMAIL_PUBSUB_TOPIC", "projects/ai-email-triage-agent-513617/topics/gmail-agent"
 )
 
+# Extra attempts of a read after a transient error (429, 5xx, rate-limit 403, network),
+# waiting up to 2, 4 and 8 seconds
+GMAIL_RETRIES = 3
+
 # What email_to_answer reads of each message: who sent it and which one a draft answers
 THREAD_HEADERS = ["From", "Message-ID", "In-Reply-To"]
 
 BASE_DIR = Path(__file__).parents[2]  # the repo root
 CREDENTIALS_PATH = BASE_DIR / "credentials.json"
 TOKEN_PATH = BASE_DIR / "token.json"
+
+
+class RetryingRequest(HttpRequest):
+    """Every Gmail call goes through here. Reads (GET) are retried by the library; writes
+    are not: if the answer to drafts.create gets lost, trying again could leave two drafts
+    (a failed email stays pending, so a later round handles it). httplib2, underneath, may
+    still resend a request once after a dropped connection."""
+
+    def execute(self, http=None, num_retries=None):
+        if num_retries is None:
+            num_retries = GMAIL_RETRIES if self.method == "GET" else 0
+        return super().execute(http=http, num_retries=num_retries)
+
+
+def _service(creds):
+    return build("gmail", "v1", credentials=creds, requestBuilder=RetryingRequest)
 
 
 def connect():
@@ -68,7 +89,7 @@ def connect():
         creds = Credentials.from_authorized_user_info(json.loads(token_json), SCOPES)
         if not creds.valid:
             creds.refresh(Request())
-        return build("gmail", "v1", credentials=creds)
+        return _service(creds)
 
     creds = None
     if TOKEN_PATH.exists():
@@ -82,7 +103,7 @@ def connect():
             )
             creds = flow.run_local_server(port=0)
         TOKEN_PATH.write_text(creds.to_json())
-    return build("gmail", "v1", credentials=creds)
+    return _service(creds)
 
 
 class GmailInbox:
@@ -96,6 +117,7 @@ class GmailInbox:
         self._messages = service.users().messages()
         self._threads = service.users().threads()
         self._service = service
+        self._received = {}  # pending id -> when it arrived, from list_pending
 
     @classmethod
     def connect(cls):
@@ -123,6 +145,7 @@ class GmailInbox:
             page = self._threads.list(userId="me", q=query, pageToken=token).execute()
             threads += page.get("threads", [])
         pending = []
+        self._received = {}
         for t in threads:
             thread = self._threads.get(
                 userId="me",
@@ -138,12 +161,16 @@ class GmailInbox:
             message_id = email_to_answer(thread["messages"])
             if not message_id:
                 continue
-            if AGENT_LABEL == ALL_MAIL:
-                last = next(m for m in thread["messages"] if m["id"] == message_id)
-                if looks_automated(get_headers(last)):
-                    continue
+            last = next(m for m in thread["messages"] if m["id"] == message_id)
+            if AGENT_LABEL == ALL_MAIL and looks_automated(get_headers(last)):
+                continue
             pending.append(message_id)
+            self._received[message_id] = int(last["internalDate"]) / 1000
         return pending
+
+    def received_at(self, message_id):
+        """When an email of the last list_pending arrived (seconds since 1970)."""
+        return self._received[message_id]
 
     def still_pending(self, message_id):
         """Looks at the thread as it is now: True if `message_id` is still the email to

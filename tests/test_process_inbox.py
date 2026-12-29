@@ -9,6 +9,7 @@ import anthropic
 import httpx
 import pytest
 
+import process_inbox
 from agent.models import Draft, Email
 from process_inbox import process_new_emails
 
@@ -243,3 +244,17 @@ def test_the_skip_line_has_no_data_of_the_email(capsys):
     run_changing(ChangingInbox(["1"], changed=["1"]))
     [line] = [l for l in capsys.readouterr().out.splitlines() if "Skipped" in l]
     assert not any(part in line for part in ("mark@x.com", "Hi", "body"))
+
+
+# ---------------------------------------- a call to Claude that hangs
+def test_a_draft_that_hangs_is_cut_and_the_round_goes_on(monkeypatch):
+    monkeypatch.setattr(process_inbox, "DRAFT_DEADLINE", 0.05)
+
+    async def hangs_on_the_first(mail, profile):
+        if mail.message_id == "1":
+            await asyncio.sleep(5)
+        return await fake_claude(mail, profile)
+
+    inbox = FakeInbox(["1", "2"])
+    asyncio.run(process_new_emails("freelance", inbox, draft_fn=hangs_on_the_first))
+    assert inbox.drafts == {"2": "reply to body 2"}

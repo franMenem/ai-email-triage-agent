@@ -7,6 +7,7 @@ dependency_overrides, and the processing is swapped for a recorder.
 import base64
 import json
 import logging
+import time
 from datetime import datetime
 
 import pytest
@@ -164,3 +165,73 @@ def test_outlook_webhook_checks_client_state(monkeypatch, fake_gmail):
     good = {"value": [{"clientState": TOKEN, "resource": "me/messages/1"}]}
     assert client.post("/outlook-webhook", json=good).status_code == 202
     assert len(calls) == 1
+
+
+# ---------------------------------------- GET /pending: how many emails still wait
+class PendingInbox:
+    """`ages` in hours, one per pending email."""
+
+    def __init__(self, *ages):
+        self.ages = {f"id-{n}": age for n, age in enumerate(ages)}
+
+    def list_pending(self):
+        return list(self.ages)
+
+    def received_at(self, message_id):
+        return time.time() - self.ages[message_id] * 3600
+
+
+def use_inbox(factory):
+    main.app.dependency_overrides[main.get_inbox_factory] = lambda: factory
+
+
+@pytest.mark.parametrize(
+    "ages, expected",
+    [
+        ((), {"pending": 0, "stale": 0}),
+        ((1, 23.9), {"pending": 2, "stale": 0}),
+        ((1, 24.1, 144), {"pending": 3, "stale": 2}),
+    ],
+    ids=["empty", "recent", "old ones"],
+)
+def test_pending_answers_only_numbers(ages, expected):
+    use_inbox(lambda: PendingInbox(*ages))
+    response = client.get(f"/pending?token={TOKEN}")
+    assert (response.status_code, response.json()) == (200, expected)
+
+
+def test_pending_needs_the_token(fake_gmail):
+    assert client.get("/pending?token=wrong").status_code == 403
+    assert client.get("/pending").status_code == 403
+    assert fake_gmail == []
+
+
+def test_pending_waits_for_the_round_in_progress():
+    held = []
+
+    def factory():
+        held.append(main.processing_lock.locked())
+        return PendingInbox()
+
+    use_inbox(factory)
+    client.get(f"/pending?token={TOKEN}")
+    assert held == [True]
+
+
+@pytest.mark.parametrize("fails_on", ["login", "listing"])
+def test_pending_fails_when_the_mailbox_cannot_be_checked(capsys, fails_on):
+    class Broken(PendingInbox):
+        def list_pending(self):
+            raise RuntimeError("PRIVATE-DETAIL")
+
+    def factory():
+        if fails_on == "login":
+            raise RuntimeError("PRIVATE-DETAIL")
+        return Broken()
+
+    use_inbox(factory)
+    response = client.get(f"/pending?token={TOKEN}")
+    assert response.status_code == 503
+    out = capsys.readouterr().out
+    assert "RuntimeError" in out
+    assert "PRIVATE-DETAIL" not in out + response.text

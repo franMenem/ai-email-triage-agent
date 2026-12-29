@@ -25,8 +25,15 @@ from agent.profiles import PROFILES, Profile
 from agent.prompts import CLIENT_PROFILE_SECTION, DEMO_SECTION, with_client_history
 from agent.tools import HISTORY_ERROR, TOOL_CLIENT_HISTORY, run_tool
 
+# Seconds Claude may go without answering (drafting takes a few; this is per network
+# operation, not a total), and attempts after the first one. The SDK's default is 10
+# minutes: too long while the inbox is locked
+CLAUDE_TIMEOUT = anthropic.Timeout(60.0, connect=5.0)
+CLAUDE_MAX_RETRIES = 2
 # Created once per module; the API key comes from ANTHROPIC_API_KEY
-client = anthropic.AsyncAnthropic()
+client = anthropic.AsyncAnthropic(
+    timeout=CLAUDE_TIMEOUT, max_retries=CLAUDE_MAX_RETRIES
+)
 # Default model, chosen with the evals (see "Evals" in README.md): it asserts far fewer
 # things nobody backed than Haiku, and Opus costs twice as much without a measured
 # improvement. The evals can pass another one.

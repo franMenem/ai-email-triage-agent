@@ -15,6 +15,9 @@ HTTP endpoints.
 - POST /process: checks the mailbox now. For IMAP, which has no push: a scheduler
   calls it every few minutes.
 
+- GET /pending: how many emails still wait for a draft, and how many of them arrived
+  over 24 hours ago. A scheduled GitHub Actions job calls it.
+
 - POST /renew-watch: renews the Gmail watch or the Outlook subscription, which
   expire after 7 days. A daily GitHub Actions cron calls it.
 
@@ -22,7 +25,7 @@ HTTP endpoints.
   business information and no mailbox (see agent/demo.py). Needs an access code from
   DEMO_ACCESS_CODES; without that variable the demo is off.
 
-/gmail-webhook, /process and /renew-watch require ?token=<WEBHOOK_TOKEN>;
+/gmail-webhook, /process, /pending and /renew-watch require ?token=<WEBHOOK_TOKEN>;
 /outlook-webhook checks the same secret in the clientState Graph sends back.
 The mailbox is chosen with MAIL_PROVIDER (see inboxes.py).
 
@@ -37,6 +40,7 @@ import logging
 import os
 import re
 import secrets
+import time
 
 import anthropic
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
@@ -166,6 +170,9 @@ class PubSubPush(BaseModel):
 # waits, and then finds that the first one already left the drafts (so it skips them).
 processing_lock = asyncio.Lock()
 
+# An email still pending this long after it arrived is reported by GET /pending
+STALE_AFTER_SECONDS = 24 * 60 * 60
+
 
 def get_inbox_factory():
     """How to open the configured mailbox (MAIL_PROVIDER), as a FastAPI dependency. It's a factory (not the
@@ -253,6 +260,24 @@ async def process_now(
     """Checks the mailbox now. For providers without push notifications (IMAP):
     any scheduler can call it every few minutes (see the README)."""
     background_tasks.add_task(process_in_background, inbox_factory)
+
+
+@app.get("/pending", dependencies=[Depends(require_token)])
+async def pending_counts(inbox_factory=Depends(get_inbox_factory)):
+    """How many emails still wait for a draft, and how many arrived over 24 hours ago.
+    Only numbers: the workflow that calls it has public logs."""
+    # After the round in progress, if any: what it is drafting isn't stuck
+    async with processing_lock:
+        try:
+            inbox = await asyncio.to_thread(inbox_factory)
+            ids = await asyncio.to_thread(inbox.list_pending)
+            received = [inbox.received_at(message_id) for message_id in ids]
+        except Exception as e:
+            # Only the type: the text of a provider's error can carry addresses or IDs
+            print(f"Could not check the pending emails: {type(e).__name__}")
+            raise HTTPException(status_code=503, detail="Could not check the mailbox")
+    limit = time.time() - STALE_AFTER_SECONDS
+    return {"pending": len(received), "stale": sum(at < limit for at in received)}
 
 
 @app.post("/renew-watch", dependencies=[Depends(require_token)])

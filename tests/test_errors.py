@@ -15,6 +15,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 import main
+from agent import drafter
 from agent.models import Draft
 
 client = TestClient(main.app)
@@ -93,3 +94,8 @@ def test_invalid_api_key_returns_500_and_can_retry():
     main.draft_reply = fake_ok
     retry = client.post("/emails", json=mail("err-4"))
     assert retry.json()["status"] == "received"
+
+
+def test_the_claude_client_does_not_wait_ten_minutes_for_an_answer():
+    assert drafter.client.timeout == anthropic.Timeout(60.0, connect=5.0)
+    assert drafter.client.max_retries == 2

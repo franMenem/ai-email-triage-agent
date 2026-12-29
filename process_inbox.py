@@ -46,6 +46,10 @@ class Inbox(Protocol):
     def create_draft(self, message_id: str, text: str): ...
 
 
+# Seconds for the whole draft of one email, tool rounds and SDK retries included. The
+# client's timeout is not a total and the SDK waits whatever Retry-After asks
+DRAFT_DEADLINE = 240
+
 # Added on top of the draft when the email asked to answer somewhere else. For Fran to
 # read and delete: internal notes don't reach the draft in the mailbox
 REPLY_TO_NOTE = (
@@ -155,7 +159,9 @@ async def process_emails(profile, inbox: Inbox, message_ids, draft_fn) -> bool:
             others = await other_reply_addresses(profile, inbox, message_id, mail)
             history = others is not None  # set before drafting: errors depend on it
             options = {"allow_history": True} if history else {}
-            draft = await draft_fn(mail, profile, **options)
+            draft = await asyncio.wait_for(
+                draft_fn(mail, profile, **options), DRAFT_DEADLINE
+            )
             alert = has_alert(draft.internal_notes)
             text = with_notes(draft.draft, alert, others)
             # Drafting takes a while: look again right before saving

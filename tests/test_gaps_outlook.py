@@ -433,3 +433,15 @@ def test_outlook_conversation_that_changes_while_drafting(new, expected):
 
     asyncio.run(process_new_emails("freelance", inbox_with(graph), draft_fn=claude))
     assert [i for i in graph.messages if i.startswith("draft-of-")] == expected
+
+
+# ---------- how long an email has been pending ----------
+
+
+def test_outlook_received_at_is_when_the_pending_email_arrived():
+    inbox = inbox_with(FakeGraph([msg("m1", "2026-11-04T10:00:00Z", "mark@x.com")]))
+    assert inbox.list_pending() == ["m1"]
+    assert (
+        inbox.received_at("m1")
+        == datetime(2026, 11, 4, 10, tzinfo=timezone.utc).timestamp()
+    )

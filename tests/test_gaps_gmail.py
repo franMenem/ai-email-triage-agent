@@ -3,9 +3,13 @@
 import asyncio
 import base64
 import email
+import json
 from datetime import datetime
 
+import httplib2
 import pytest
+from googleapiclient.discovery import build
+from googleapiclient.errors import HttpError
 
 from agent.mail import gmail_client
 from agent.mail.core import (
@@ -711,3 +715,119 @@ def test_gmail_still_pending_reads_the_reply_headers_too():
     inbox = GmailInbox(fake)
     assert inbox.list_pending() == ["m2"]
     assert inbox.still_pending("m2") is True
+
+
+# ---------- retries of the Gmail calls ----------
+
+
+class FlakyHttp:
+    """Stands in for the authorized http: each request takes the next outcome, a
+    (status, body) or an exception to raise."""
+
+    def __init__(self, *outcomes):
+        self.outcomes, self.methods = list(outcomes), []
+
+    def request(self, uri, method="GET", body=None, headers=None, **kwargs):
+        self.methods.append(method)
+        outcome = self.outcomes.pop(0)
+        if isinstance(outcome, BaseException):
+            raise outcome
+        status, payload = outcome
+        return httplib2.Response({"status": str(status)}), json.dumps(payload).encode()
+
+
+LABELS = (200, {"labels": [{"name": "agente", "id": "L1"}]})
+
+
+def failure(status, reason=""):
+    return status, {"error": {"errors": [{"reason": reason}], "message": reason}}
+
+
+def real_inbox(http, monkeypatch):
+    """GmailInbox on the real client library, over a fake http: no network."""
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
+    service = build(
+        "gmail", "v1", http=http, requestBuilder=gmail_client.RetryingRequest
+    )
+    return GmailInbox(service)
+
+
+@pytest.mark.parametrize(
+    "transient",
+    [
+        failure(500),
+        failure(503),
+        failure(429),
+        failure(403, "rateLimitExceeded"),
+        failure(403, "userRateLimitExceeded"),
+        ConnectionResetError(),
+        TimeoutError(),
+        httplib2.ServerNotFoundError("no DNS"),
+    ],
+    ids=[
+        "500",
+        "503",
+        "429",
+        "rate limit",
+        "user rate limit",
+        "reset",
+        "timeout",
+        "dns",
+    ],
+)
+def test_gmail_read_retries_a_transient_error(monkeypatch, transient):
+    http = FlakyHttp(transient, LABELS)
+    assert real_inbox(http, monkeypatch).label_id("agente") == "L1"
+    assert len(http.methods) == 2
+
+
+@pytest.mark.parametrize(
+    "permanent",
+    [failure(400), failure(401), failure(403, "insufficientPermissions"), failure(404)],
+    ids=["400", "401", "403 permissions", "404"],
+)
+def test_gmail_read_does_not_retry_a_permanent_error(monkeypatch, permanent):
+    http = FlakyHttp(permanent, LABELS)
+    with pytest.raises(HttpError):
+        real_inbox(http, monkeypatch).label_id("agente")
+    assert len(http.methods) == 1
+
+
+def test_gmail_read_gives_up_after_three_retries(monkeypatch):
+    http = FlakyHttp(*[failure(503)] * 5)
+    with pytest.raises(HttpError):
+        real_inbox(http, monkeypatch).label_id("agente")
+    assert len(http.methods) == 4
+
+
+@pytest.mark.parametrize(
+    "lost",
+    [failure(503), TimeoutError()],
+    ids=["503", "timeout"],
+)
+def test_gmail_saving_a_draft_is_never_retried(monkeypatch, lost):
+    original = {"id": "m1", "threadId": "t1", "payload": {"headers": []}}
+    http = FlakyHttp((200, original), lost, (200, {"id": "d1"}))
+    with pytest.raises((HttpError, TimeoutError)):
+        real_inbox(http, monkeypatch).create_draft("m1", "hello")
+    assert http.methods == ["GET", "POST"]
+
+
+def test_gmail_connect_builds_the_client_that_retries(monkeypatch):
+    built = []
+    creds = type("Creds", (), {"valid": True})()
+    monkeypatch.setenv("GMAIL_TOKEN_JSON", "{}")
+    monkeypatch.setattr(
+        gmail_client.Credentials, "from_authorized_user_info", lambda *a: creds
+    )
+    monkeypatch.setattr(gmail_client, "build", lambda *a, **kw: built.append(kw))
+    gmail_client.connect()
+    assert built == [
+        {"credentials": creds, "requestBuilder": gmail_client.RetryingRequest}
+    ]
+
+
+def test_gmail_received_at_is_when_the_pending_email_arrived():
+    inbox = GmailInbox(FakeGmail({"t1": [asked(internal=5000)]}))
+    assert inbox.list_pending() == ["m1"]
+    assert inbox.received_at("m1") == 5.0

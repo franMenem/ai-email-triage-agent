@@ -267,6 +267,10 @@ class ImapInbox:
         self._groups.update(groups)
         return pending
 
+    def received_at(self, message_id):
+        """When an email of the last list_pending arrived (seconds since 1970)."""
+        return self._records[message_id].date
+
     def still_pending(self, message_id):
         """Scans again: True if `message_id` is still the email to answer."""
         return message_id in self._pending()[2]

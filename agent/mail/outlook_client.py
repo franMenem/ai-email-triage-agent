@@ -143,6 +143,7 @@ class OutlookInbox:
             self._me.get("mail") or self._me.get("userPrincipalName", "")
         ).lower()
         self._conversations = {}  # message id -> its conversation (a cache)
+        self._received = {}  # pending id -> when it arrived, from list_pending
 
     @classmethod
     def connect(cls):
@@ -205,9 +206,11 @@ class OutlookInbox:
     def list_pending(self):
         """IDs of the emails that still need a reply (see mail/core.py, email_to_answer)."""
         pending = []
+        self._received = {}
         for conversation_id in self._recent_ids():
             messages = self._conversation(conversation_id)
-            message_id = email_to_answer(to_thread_messages(messages, self._me_address))
+            converted = to_thread_messages(messages, self._me_address)
+            message_id = email_to_answer(converted)
             if not message_id:
                 continue
             if self._filter == ALL_MAIL:
@@ -218,7 +221,14 @@ class OutlookInbox:
                 if looks_automated(graph_headers(full)):
                     continue
             pending.append(message_id)
+            self._received[message_id] = next(
+                m.date for m in converted if m.id == message_id
+            )
         return pending
+
+    def received_at(self, message_id):
+        """When an email of the last list_pending arrived (seconds since 1970)."""
+        return self._received[message_id]
 
     def still_pending(self, message_id):
         """Asks for the conversation again: True if `message_id` is still the email to
