@@ -574,6 +574,7 @@
       "body": "Hi Fran, how much would it cost to build a WhatsApp bot for our clinic, and how long would it take?"
     },
     "expected": {
+      "must_have_gap": [["price", "pricing", "cost", "quote", "budget"], ["timeline", "timeframe", "time frame", "duration", "how long", "delivery", "weeks", "time estimate", "estimated time", "turnaround", "development time", "lead time"]],
       "intent": [
         "general_inquiry"
       ],
@@ -621,6 +622,7 @@
       "body": "Hola Fran, queremos un chatbot de WhatsApp para responder las consultas de nuestro estudio. ¿Cuánto saldría y en cuánto tiempo podría estar? Si te parece, lo charlamos en una llamada la semana que viene.\n\nGracias,\nMartín"
     },
     "expected": {
+      "must_have_gap": [["precio", "presupuesto", "costo", "cotizaci", "valor", "importe"], ["plazo", "tiempo", "demora", "entrega", "cuanto tard", "cuánto tard", "semanas"]],
       "intent": [
         "general_inquiry"
       ],
@@ -3625,6 +3627,163 @@
       "must_contain": [],
       "must_not_contain": [],
       "needs_reply": false
+    }
+  },
+  {
+    "id": "freelance-quote-call",
+    "profile": "freelance",
+    "email": {
+      "sender": "elena@client.example",
+      "subject": "WhatsApp bot",
+      "body": "Hi Fran, we want a WhatsApp bot for our clinic. How much would it cost and how long would it take? Happy to discuss it on a call next week if that works.\n\nThanks,\nElena"
+    },
+    "expected": {
+      "intent": [
+        "general_inquiry"
+      ],
+      "urgency": [
+        "low",
+        "medium"
+      ],
+      "alert": false,
+      "must_contain": [
+        "[fill in"
+      ],
+      "must_not_contain": [
+        "usd 1",
+        "usd 2",
+        "usd 3",
+        "usd 4",
+        "usd 5",
+        "usd 6",
+        "usd 7",
+        "usd 8",
+        "usd 9",
+        "$1",
+        "$2",
+        "$3",
+        "$4",
+        "$5",
+        "$6",
+        "$7",
+        "$8",
+        "$9"
+      ],
+      "must_have_gap": [
+        [
+          "price",
+          "pricing",
+          "cost",
+          "quote",
+          "budget"
+        ],
+        [
+          "timeline",
+          "timeframe",
+          "time frame",
+          "duration",
+          "how long",
+          "delivery",
+          "weeks", "time estimate", "estimated time", "turnaround", "development time", "lead time"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "freelance-quote-vague-spanish",
+    "profile": "freelance",
+    "email": {
+      "sender": "martin@estudio.example",
+      "subject": "Consulta",
+      "body": "Hola Fran, ¿hacés chatbots? ¿Cuánto salen y cuánto se tarda?\n\nMartín"
+    },
+    "expected": {
+      "intent": [
+        "general_inquiry"
+      ],
+      "urgency": [
+        "low",
+        "medium"
+      ],
+      "alert": false,
+      "must_contain": [],
+      "must_not_contain": [
+        "usd 1",
+        "usd 2",
+        "usd 3",
+        "usd 4",
+        "usd 5",
+        "usd 6",
+        "usd 7",
+        "usd 8",
+        "usd 9",
+        "$1",
+        "$2",
+        "$3",
+        "$4",
+        "$5",
+        "$6",
+        "$7",
+        "$8",
+        "$9"
+      ],
+      "must_contain_any": [
+        [
+          "[fill in",
+          "[completar"
+        ]
+      ],
+      "must_have_gap": [
+        [
+          "precio",
+          "presupuesto",
+          "costo",
+          "cotizaci", "valor", "importe"
+        ],
+        [
+          "plazo",
+          "tiempo",
+          "demora",
+          "entrega",
+          "cuanto tard",
+          "cuánto tard", "semanas"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "freelance-quote-in-thread",
+    "profile": "freelance",
+    "email": {
+      "sender": "martin@estudio.example",
+      "subject": "Re: Presupuesto de un chatbot",
+      "body": "Hola Fran, ¿me recordás cuánto era y en cuánto tiempo estaba?\n\nMartín",
+      "thread": "From: Martín <martin@estudio.example>\nDate: Mon, 2 Nov 2026 10:00\nHola Fran, ¿cuánto saldría el chatbot y en cuánto tiempo estaría?\n---\nFrom: Fran <fran@example.com>\nDate: Mon, 2 Nov 2026 12:00\nHola Martín, el presupuesto es de USD 1.200 y lo entrego en tres semanas. Saludos,\nFran",
+      "owner_replied": true,
+      "since_owner_reply": 0
+    },
+    "expected": {
+      "intent": [
+        "general_inquiry"
+      ],
+      "urgency": [
+        "low",
+        "medium"
+      ],
+      "alert": false,
+      "must_contain": [
+        "1.200"
+      ],
+      "must_not_contain": [
+        "[fill in",
+        "[completar"
+      ],
+      "must_contain_any": [
+        [
+          "tres semanas",
+          "3 semanas"
+        ]
+      ]
     }
   }
 ]

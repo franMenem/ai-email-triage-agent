@@ -9,6 +9,7 @@ from agent.prompts import (
     DEMO_SECTION,
     FREELANCE_PROMPT,
     GAPS_RULE,
+    QUOTE_GAP_RULE,
     HR_PROMPT,
     STORE_PROMPT,
     with_client_history,
@@ -157,3 +158,10 @@ def test_the_closing_rule_keeps_a_promise_not_yet_delivered_open():
         "and the draft says when it will come, or leaves a gap for that."
     )
     assert rule in CLOSING_RULE
+
+
+def test_the_freelance_prompt_asks_for_a_gap_for_price_and_timeline():
+    with_history = with_client_history(FREELANCE_PROMPT + CLIENT_PROFILE_SECTION)
+    for prompt in (FREELANCE_PROMPT, with_history):
+        assert prompt.count(QUOTE_GAP_RULE) == 1
+    assert QUOTE_GAP_RULE not in STORE_PROMPT + HR_PROMPT

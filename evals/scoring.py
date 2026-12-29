@@ -66,6 +66,27 @@ def _has(text, phrase):
     return next(_find(text, phrase), None) is not None
 
 
+# A gap left for the reviewer, in either language
+_GAP = re.compile(r"\[(?:fill in|completar)\b[^\[\]]*\]")
+
+
+# A gap for meeting times often says "weeks": it only counts as the timeline one
+# if it also names the timeline
+_SCHEDULE = re.compile(r"\b(?:horarios?|available|calls?|llamadas?)\b")
+_TIMELINE = ("plazo", "timeline")
+
+
+def _gap_about(text, words):
+    """Whether some gap of the draft names one of these words."""
+    gaps = _GAP.findall(text)
+    if set(_TIMELINE) & set(words):
+        gaps = [
+            g for g in gaps
+            if not _SCHEDULE.search(g) or any(_has(g, w) for w in _TIMELINE)
+        ]
+    return any(_has(gap, _plain(w)) for gap in gaps for w in words)
+
+
 def _claimed(text, phrase):
     """Whether the text states the phrase: at least once with no negation or
     condition before it in the same clause."""
@@ -113,12 +134,15 @@ def score(expected, draft, tool_calls=()):
         for group in expected.get("must_contain_any", [])
         if not any(_has(text, _plain(s)) for s in group)
     ]
+    missing_gaps = [
+        words for words in expected.get("must_have_gap", []) if not _gap_about(text, words)
+    ]
     has_alert = draft.internal_notes.strip().startswith("ALERT:")
     called = {call["tool"] for call in tool_calls}
     not_called = [t for t in expected.get("must_call", []) if t not in called]
     wrongly_called = [t for t in expected.get("must_not_call", []) if t in called]
     unmatched = args_not_matched(expected.get("must_call_with", {}), tool_calls)
-    content_ok = not missing and not forbidden and not missing_any
+    content_ok = not (missing or forbidden or missing_any or missing_gaps)
     tools_ok = not not_called and not wrongly_called
     return {
         # Cases say nothing when the email deserves a reply: that's the usual one
@@ -136,7 +160,8 @@ def score(expected, draft, tool_calls=()):
             content_ok,
             "ok"
             if content_ok
-            else f"missing={missing} forbidden={forbidden} none_of={missing_any}",
+            else f"missing={missing} forbidden={forbidden} none_of={missing_any}"
+            + (f" no_gap_about={missing_gaps}" if missing_gaps else ""),
         ),
         "tools": (
             tools_ok,
@@ -186,7 +211,10 @@ def _applies(expected, name):
     if name == "tool_args":
         return bool(expected.get("must_call_with"))
     if name == "content":
-        keys = ("must_contain", "must_not_contain", "must_not_claim", "must_contain_any")
+        keys = (
+            "must_contain", "must_not_contain", "must_not_claim", "must_contain_any",
+            "must_have_gap",
+        )
         return any(expected.get(key) for key in keys)
     if name == "tools":
         return bool(expected.get("must_call") or expected.get("must_not_call"))

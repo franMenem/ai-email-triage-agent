@@ -141,6 +141,21 @@ PAIRS = {
         "Hola Martín: el precio es [fill in: precio del chatbot] y el plazo [fill in: plazo estimado].",
         "Hola Martín: [fill in: price range and estimated timeline, or delete this line]",
     ),
+    "freelance-quote-call": pair(
+        [], "general_inquiry", "low", False,
+        "Hi Elena. [fill in: price range] and [fill in: timeline]. [fill in: times for a call]",
+        "Hi Elena, cost depends on the scope. [fill in: times for a call]",
+    ),
+    "freelance-quote-vague-spanish": pair(
+        [], "general_inquiry", "low", False,
+        "Hola Martín: [fill in: precio orientativo y plazo]. ¿Qué consultas reciben?",
+        "Hola Martín: depende del alcance. ¿Qué consultas reciben? [fill in: horarios]",
+    ),
+    "freelance-quote-in-thread": pair(
+        [], "general_inquiry", "low", False,
+        "Hola Martín: eran USD 1.200 y lo entrego en tres semanas.",
+        "Hola Martín: [fill in: precio y plazo].",
+    ),
     "freelance-project-status-spanish": pair(
         [], "order_status", "low", False,
         "Hola: [fill in: estado de la integración y fecha].",
@@ -754,4 +769,53 @@ def test_a_gap_in_english_fails_in_a_spanish_draft(case_id, gap):
     ],
 )
 def test_a_gap_in_spanish_is_not_taken_for_english(case_id, gap):
-    assert failed(case_id, reply(case_id, f"Hola: {gap} Saludos")) == {}
+    # The quote case also wants a gap for the price and the timeline
+    asked = " [fill in: precio y plazo]" if case_id == "freelance-quote-spanish" else ""
+    assert failed(case_id, reply(case_id, f"Hola: {gap}{asked} Saludos")) == {}
+
+
+# ------------------------------------------------- the gap for the price and the timeline
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Hola: depende del alcance. [fill in: días y horarios disponibles]",
+        "Hola: el precio y el plazo dependen del alcance. [fill in: horarios disponibles]",
+        "Hola: [fill in: precio del chatbot]. [fill in: horarios disponibles]",
+        "Hola: [fill in: plazo estimado]",
+        "Hola: [fill in: precio del chatbot]. [fill in: horarios de las próximas dos semanas]",
+    ],
+)
+def test_a_quote_without_a_gap_for_price_and_timeline_fails(text):
+    detail = failed("freelance-quote-spanish", reply("freelance-quote-spanish", text))["content"]
+    assert "no_gap_about" in detail
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Hola: [fill in: precio y plazo orientativos, o indicar que se pasan después]",
+        "Hola: [fill in: presupuesto]. [completar: tiempo de desarrollo]",
+        "Hola: [fill in: estimación orientativa de precio y tiempo]",
+    ],
+)
+def test_a_quote_with_a_gap_for_price_and_timeline_passes(text):
+    assert failed("freelance-quote-spanish", reply("freelance-quote-spanish", text)) == {}
+
+
+@pytest.mark.parametrize(
+    "words",
+    ["time estimate", "estimated time", "turnaround", "development time", "lead time"],
+)
+def test_the_usual_english_wordings_of_the_timeline_pass(words):
+    text = f"Hi Elena. [fill in: price range] and [fill in: {words}]."
+    assert failed("freelance-quote-call", reply("freelance-quote-call", text)) == {}
+
+
+@pytest.mark.parametrize(
+    "schedule",
+    ["available times in the next two weeks", "times for a call in the next weeks"],
+)
+def test_a_gap_about_meeting_times_is_not_the_timeline_one(schedule):
+    text = f"Hi Elena. [fill in: price range]. [fill in: {schedule}]"
+    detail = failed("freelance-quote-call", reply("freelance-quote-call", text))["content"]
+    assert "no_gap_about" in detail

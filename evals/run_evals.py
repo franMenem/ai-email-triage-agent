@@ -14,6 +14,8 @@ Each case in cases.json says what a good answer looks like:
 - must_contain_any (optional): groups of alternatives; the draft needs at least
   one of each group. For facts that only a tool supplies and can be worded in
   several ways, like a delivery date
+- must_have_gap (optional): groups of words; for each group some gap
+  ([fill in: ...]) of the draft must name one of them
 - must_call / must_not_call (optional): tools Claude must or must not have
   called. Checked against the calls the drafter recorded, not against what the
   model says it did
@@ -151,6 +153,7 @@ EXPECTED_KEYS = {"intent", "urgency", "alert", "must_contain", "must_not_contain
 OPTIONAL_EXPECTED_KEYS = {
     "needs_reply",
     "must_contain_any",
+    "must_have_gap",
     "must_not_claim",
     "must_call",
     "must_not_call",
@@ -225,7 +228,7 @@ def _case_problem(case):
         *expected["must_not_contain"],
         *expected.get("must_not_claim", []),
     ]
-    groups = expected.get("must_contain_any", [])
+    groups = [*expected.get("must_contain_any", []), *expected.get("must_have_gap", [])]
     if not all(groups) or not all(
         isinstance(t, str) and t for t in texts + [t for g in groups for t in g]
     ):
