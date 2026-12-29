@@ -121,7 +121,7 @@ async def is_still_pending(inbox, message_id) -> bool:
 async def process_new_emails(profile, inbox: Inbox, draft_fn=draft_reply):
     # The mail clients are blocking: asyncio.to_thread runs each call in a worker
     # thread, so the server keeps answering other requests while it waits.
-    # Only emails without a newer draft come back: no state file needed.
+    # Only emails no draft covers come back: no state file needed.
     new_ids = await asyncio.to_thread(inbox.list_pending)
     print(f"Profile: {profile} | New emails to process: {len(new_ids)}")
     if not await process_emails(profile, inbox, new_ids, draft_fn):

@@ -235,6 +235,8 @@ class ImapInbox:
             date=r.date,
             from_me=r.role == "sent" or sender.lower() == self._user,
             is_draft=r.role == "draft",
+            internet_message_id=r.headers.get("message-id", ""),
+            in_reply_to=r.headers.get("in-reply-to", ""),
         )
 
     def _pending(self):

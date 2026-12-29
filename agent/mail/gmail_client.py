@@ -51,6 +51,9 @@ PUBSUB_TOPIC = os.environ.get(
     "GMAIL_PUBSUB_TOPIC", "projects/ai-email-triage-agent-513617/topics/gmail-agent"
 )
 
+# What email_to_answer reads of each message: who sent it and which one a draft answers
+THREAD_HEADERS = ["From", "Message-ID", "In-Reply-To"]
+
 BASE_DIR = Path(__file__).parents[2]  # the repo root
 CREDENTIALS_PATH = BASE_DIR / "credentials.json"
 TOKEN_PATH = BASE_DIR / "token.json"
@@ -102,7 +105,7 @@ class GmailInbox:
         """IDs of the emails the agent handles that still need a reply.
 
         For each recent thread, the latest message counts if it's from the client
-        (not from you) and has no draft written after it (see mail/core.py, email_to_answer).
+        (not from you) and no draft covers it (see mail/core.py, email_to_answer).
         Read or unread doesn't matter. This is also what makes the agent idempotent
         without keeping any state: once the draft exists, or once you reply, the
         thread is skipped. Delete the draft and the next run writes a new one.
@@ -126,7 +129,7 @@ class GmailInbox:
                 id=t["id"],
                 format="metadata",
                 metadataHeaders=[
-                    "From",
+                    *THREAD_HEADERS,
                     "List-Unsubscribe",
                     "Precedence",
                     "Auto-Submitted",
@@ -152,7 +155,7 @@ class GmailInbox:
             userId="me",
             id=message["threadId"],
             format="metadata",
-            metadataHeaders=["From"],
+            metadataHeaders=THREAD_HEADERS,
         ).execute()
         return email_to_answer(thread["messages"]) == message_id
 

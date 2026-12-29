@@ -567,3 +567,147 @@ def test_gmail_owner_reply_between_listing_and_reading_costs_no_claude_call(monk
         process_new_emails("freelance", inbox, draft_fn=draft_while(fake, [], calls))
     )
     assert (calls, fake.created) == ([], [])
+
+
+# ---------- which message a draft answers (In-Reply-To), not only its date ----------
+
+
+def hdr(msg_id, internal, mid=None, irt=None, labels=("INBOX",), sender="Mark <k@x.com>"):
+    extra = {}
+    if mid:
+        extra["Message-ID"] = mid
+    if irt:
+        extra["In-Reply-To"] = irt
+    return gmail_message(
+        msg_id, sender, "text", labels=labels, internal=internal, extra=extra
+    )
+
+
+def draft_to(irt, internal=3000, msg_id="d1"):
+    return hdr(msg_id, internal, irt=irt, labels=("DRAFT",), sender="f@x.com")
+
+
+M1 = hdr("m1", 1000, mid="<a1@x>")
+M2 = hdr("m2", 2000, mid="<a2@x>")
+SENT = hdr("s1", 1500, mid="<s1@x>", labels=("SENT",), sender="f@x.com")
+LONG_ID = "<" + "A" * 60 + "@" + "B" * 20 + ".prod.example.com>"
+# How Python's email package writes a long ID in In-Reply-To (RFC 2047 encoded words)
+ENCODED = "=?utf-8?q?=3C" + "A" * 60 + "?= =?utf-8?q?=40" + "B" * 20 + ".prod.example.com=3E?="
+
+
+@pytest.mark.parametrize(
+    "thread, expected",
+    [
+        ([M1, M2, draft_to("<a1@x>")], "m2"),
+        ([M1, M2, draft_to("<a2@x>")], None),
+        ([M1, M2, draft_to("<a1@x>"), draft_to("<a2@x>", 4000, "d2")], None),
+        ([M1, SENT, M2, draft_to("<s1@x>")], "m2"),
+        ([M1, draft_to("<a1@x>", internal=500)], None),
+        ([hdr("m1", 1000, mid=LONG_ID), M2, draft_to(ENCODED)], "m2"),
+        ([M1, M2, draft_to(None)], None),
+        ([M1, M2, draft_to("<gone@x>")], None),
+        ([M1, M2, draft_to("=?nope?q?x?=")], None),
+        ([M1, M2, draft_to("<a1@x>", internal=1800)], "m2"),
+        ([hdr("m1", 1000, mid="<a1@x>"), hdr("m2", 2000, mid="<a1@x>"), draft_to("<a1@x>")], None),
+        ([hdr("m1", 1000, mid="<a1@x>"), draft_to("<a1@x>", internal=1500), hdr("m2", 2000, mid="<a1@x>")], "m2"),
+        ([M1, M2, draft_to("<a1@x>"), hdr("s2", 4000, labels=("SENT",))], None),
+    ],
+    ids=[
+        "replies to the older message",
+        "replies to the last message",
+        "one draft for each",
+        "replies to a message of the owner",
+        "matched draft dated before its message",
+        "long ID written as encoded words",
+        "no In-Reply-To goes by date",
+        "unknown In-Reply-To goes by date",
+        "broken encoded word goes by date",
+        "older draft of an older message",
+        "repeated Message-ID",
+        "repeated Message-ID arriving after the draft",
+        "the owner sent a reply afterwards",
+    ],
+)
+def test_a_draft_covers_the_message_it_replies_to(thread, expected):
+    assert email_to_answer(thread) == expected
+
+
+class LiveGmail(FakeGmail):
+    """Like the real API: `metadata` returns only the headers asked for, and a
+    created draft shows up in its thread, with the headers as they were written."""
+
+    clock = 20_000
+
+    def get(self, userId, id, format=None, metadataHeaders=None):
+        self.thread_gets.append((id, format))
+        messages = self.threads_by_id[id]
+        if format == "metadata" and metadataHeaders:
+            wanted = {h.lower() for h in metadataHeaders}
+            messages = [
+                {
+                    **m,
+                    "payload": {
+                        "headers": [
+                            h
+                            for h in m["payload"]["headers"]
+                            if h["name"].lower() in wanted
+                        ]
+                    },
+                }
+                for m in messages
+            ]
+        return _Call({"id": id, "messages": messages})
+
+    def drafts(self):
+        return self
+
+    def create(self, userId, body):
+        self.created.append(body)
+        self.clock += 1000
+        written = email.message_from_bytes(
+            base64.urlsafe_b64decode(body["message"]["raw"])
+        )
+        extra = {
+            k: " ".join(v.split())
+            for k, v in written.items()
+            if k in ("In-Reply-To", "References")
+        }
+        self.threads_by_id[body["message"]["threadId"]].append(
+            gmail_message(
+                f"draft{len(self.created)}",
+                "f@x.com",
+                "ok",
+                labels=("DRAFT",),
+                internal=self.clock,
+                extra=extra,
+            )
+        )
+        return _Call({"id": "r1"})
+
+
+def one_round(fake):
+    asyncio.run(
+        process_new_emails("freelance", GmailInbox(fake), draft_fn=draft_while(fake, [], []))
+    )
+    return len(fake.created)
+
+
+@pytest.mark.parametrize(
+    "first_id", ["<m1@x>", LONG_ID, None], ids=["short ID", "long ID", "no ID"]
+)
+def test_gmail_message_hidden_behind_the_draft_of_the_previous_one(first_id):
+    fake = LiveGmail({"t1": [hdr("m1", 1000, mid=first_id)]})
+    assert one_round(fake) == 1
+    # Sent 9 s after m1, but the API shows it only once the draft of m1 is saved
+    fake.threads_by_id["t1"].append(hdr("m2", 10_000, mid="<m2@x>"))
+    # Without the ID there is nothing to match: that draft still goes by date
+    expected = 1 if first_id is None else 2
+    assert one_round(fake) == expected
+    assert one_round(fake) == expected, "no new draft on every notification"
+
+
+def test_gmail_still_pending_reads_the_reply_headers_too():
+    fake = LiveGmail({"t1": [M1, M2, draft_to("<a1@x>")]})
+    inbox = GmailInbox(fake)
+    assert inbox.list_pending() == ["m2"]
+    assert inbox.still_pending("m2") is True

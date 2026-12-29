@@ -59,15 +59,20 @@ def get_headers(message):
 
 def to_thread_messages(messages):
     """Gmail thread messages -> ThreadMessage (labels say who sent it and what's a draft)."""
-    return [
-        ThreadMessage(
-            id=m["id"],
-            date=int(m["internalDate"]) / 1000,
-            from_me="SENT" in m.get("labelIds", []),
-            is_draft="DRAFT" in m.get("labelIds", []),
+    out = []
+    for m in messages:
+        headers = get_headers(m)
+        out.append(
+            ThreadMessage(
+                id=m["id"],
+                date=int(m["internalDate"]) / 1000,
+                from_me="SENT" in m.get("labelIds", []),
+                is_draft="DRAFT" in m.get("labelIds", []),
+                internet_message_id=headers.get("message-id", ""),
+                in_reply_to=headers.get("in-reply-to", ""),
+            )
         )
-        for m in messages
-    ]
+    return out
 
 
 def has_newer_draft(thread_messages, message_id):

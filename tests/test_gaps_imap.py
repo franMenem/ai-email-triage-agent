@@ -587,3 +587,39 @@ def test_imap_conversation_that_changes_while_drafting(happens, expected):
     asyncio.run(process_new_emails("freelance", inbox, draft_fn=claude))
     drafts = [email_lib.message_from_bytes(raw) for _, _, raw in server.folders["Drafts"]]
     assert [d["In-Reply-To"] for d in drafts] == expected
+
+
+# ---------- which message a draft answers (In-Reply-To), not only its date ----------
+
+
+def test_imap_message_hidden_behind_the_draft_of_the_previous_one():
+    server = new_server()
+    asked(server)
+
+    async def claude(mail, profile):
+        return Draft(draft="ok", internal_notes="n", intent="other", urgency="low")
+
+    def one_round():
+        inbox = ImapInbox(server, ME, "agente")
+        asyncio.run(process_new_emails("freelance", inbox, draft_fn=claude))
+        return [
+            email_lib.message_from_bytes(raw)["In-Reply-To"]
+            for _, _, raw in server.folders["Drafts"]
+        ]
+
+    assert one_round() == ["<a1@x>"]
+    # Arrived before that draft was saved, but shows up only now
+    client_follow_up(server)
+    assert one_round() == ["<a1@x>", "<a2@x>"]
+    assert one_round() == ["<a1@x>", "<a2@x>"], "no new draft on every round"
+
+
+def test_imap_draft_of_the_last_message_covers_it_whatever_the_clock_says():
+    server = new_server()
+    asked(server, age=5)
+    server.add(
+        "Drafts",
+        make_email("<d1@x>", ME, "Re: Report", "x", in_reply_to="<a1@x>"),
+        time.time() - 60,
+    )
+    assert ImapInbox(server, ME, "agente").list_pending() == []

@@ -26,15 +26,15 @@ Gmail filter ──> label "agente" ──> process_inbox.py ──> Claude ─�
                                        │               ├─ intent + urgency
                                        │               └─ internal notes for the reviewer
                                        ├─ reads the whole thread, not just the last email
-                                       └─ skips emails that already have a newer draft (no duplicates)
+                                       └─ skips emails a draft already covers (no duplicates)
 ```
 
 1. A Gmail filter puts the label `agente` on emails from chosen senders, so the agent only sees those emails and not the whole inbox.
-2. `process_inbox.py` finds the labeled emails that still need a reply: the latest message of a recent thread is from the client (not from you) and has no draft after it. Read or unread doesn't matter: opening an email isn't answering it. Claude gets the earlier messages of the thread too (without the quoted text and without drafts), so it can follow a conversation like *"Tuesday works for me!"*. HTML-only emails are converted to text.
+2. `process_inbox.py` finds the labeled emails that still need a reply: the latest message of a recent thread is from the client (not from you) and no draft covers it. Read or unread doesn't matter: opening an email isn't answering it. Claude gets the earlier messages of the thread too (without the quoted text and without drafts), so it can follow a conversation like *"Tuesday works for me!"*. HTML-only emails are converted to text.
 3. Claude writes the reply with a structured output: the draft, the intent (`order_status`, `return_request`, `complaint`, `general_inquiry`, `other`), the urgency (`high`, `medium`, `low`) and internal notes.
 4. The reply is saved as a draft inside the original thread, ready to edit and send. In Gmail and IMAP the draft carries the same text as plain text and as HTML, so it opens with formatting and the lines of the sent email aren't hard-wrapped.
 
-There is no state file: an email is skipped once its thread has a draft written after it or once you reply, so the same email never gets two drafts, but a client who writes again before you answer still gets a new one. Delete a draft and the next run writes a new one (to make the agent ignore a thread, remove its `agente` label); if the Claude call fails, no draft is created and the email is retried. This also means it can run on a server without local storage.
+There is no state file: an email is skipped once a draft covers it or once you reply. In Gmail and IMAP a draft covers the message its `In-Reply-To` names and the earlier ones, so a follow-up isn't hidden by the draft of the previous email; a draft without that header, and every draft in Outlook, covers what arrived before it was written, so the same email never gets two drafts, but a client who writes again before you answer still gets a new one. Delete a draft and the next run writes a new one (to make the agent ignore a thread, remove its `agente` label); if the Claude call fails, no draft is created and the email is retried. This also means it can run on a server without local storage.
 
 ## Code structure
 

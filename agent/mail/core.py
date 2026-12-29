@@ -10,6 +10,7 @@ is built. Pure functions only: no network, easy to test.
 import re
 from dataclasses import dataclass
 from email import policy
+from email.header import decode_header, make_header
 from email.message import EmailMessage
 from email.parser import BytesParser
 from email.utils import parseaddr
@@ -35,17 +36,48 @@ class ThreadMessage:
     date: float  # seconds since 1970 (received, sent or last edited, for drafts)
     from_me: bool  # sent by the mailbox owner
     is_draft: bool
+    internet_message_id: str = ""  # raw Message-ID header, "" if not known
+    in_reply_to: str = ""  # raw In-Reply-To header, "" if not known
+
+
+_MESSAGE_ID = re.compile(r"<[^<>\s]+>")
+
+
+def _replied_ids(header: str) -> set[str]:
+    """The Message-IDs in an In-Reply-To header. Python writes a long ID there as
+    RFC 2047 encoded words, so they are decoded first."""
+    if "=?" in header:
+        try:
+            header = str(make_header(decode_header(header)))
+        except Exception:
+            return set()  # unreadable: the draft goes by its date
+    return set(_MESSAGE_ID.findall(header))
 
 
 def has_newer_draft(messages: list[ThreadMessage], message_id: str) -> bool:
-    """True if the conversation has a draft written after `message_id` arrived.
+    """True if a draft of the conversation already covers `message_id`.
 
-    That draft answers this email (or a later one), so there's nothing to do.
-    An older draft doesn't count: if the client writes again before you send
-    it, the new email still gets its own draft.
+    A draft whose In-Reply-To names one message of the conversation covers that message
+    and the earlier ones, whatever its own date: a later email from the client still
+    gets its own draft, even if it arrived before that draft was saved. A draft that
+    doesn't say, names a message that isn't here or one whose Message-ID is repeated
+    covers what arrived before it.
     """
     received = next(m.date for m in messages if m.id == message_id)
-    return any(m.is_draft and m.date > received for m in messages)
+    conversation = [m for m in messages if not m.is_draft]
+
+    def covers(draft):
+        replied = _replied_ids(draft.in_reply_to)
+        answered = [
+            m.date
+            for m in conversation
+            if replied.intersection(_MESSAGE_ID.findall(m.internet_message_id))
+        ]
+        if len(answered) == 1:
+            return answered[0] >= received
+        return draft.date > received  # no match, or an ambiguous one
+
+    return any(m.is_draft and covers(m) for m in messages)
 
 
 def email_to_answer(messages: list[ThreadMessage]) -> str | None:
@@ -53,7 +85,7 @@ def email_to_answer(messages: list[ThreadMessage]) -> str | None:
 
     That's the latest message (drafts don't count) when:
     - it wasn't sent by you: otherwise you already answered;
-    - and there's no draft written after it: otherwise it's already drafted.
+    - and no draft covers it (has_newer_draft): otherwise it's already drafted.
     Whether you opened it doesn't matter: reading an email isn't answering it.
     """
     conversation = [m for m in messages if not m.is_draft]
