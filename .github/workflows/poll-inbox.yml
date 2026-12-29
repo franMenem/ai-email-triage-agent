@@ -1,12 +1,12 @@
 name: poll-inbox
 
-# Backup for the push notifications, which can be delayed or lost: every 6 hours asks
+# Backup for the push notifications, which can be delayed or lost: every 12 hours asks
 # the server to check the mailbox, and fails (so GitHub emails you) if an email has been
 # pending for more than 24 hours. An IMAP mailbox has no push: use "*/10 * * * *".
 # The logs of a public repository are public: nothing of the mailbox is printed here.
 on:
   schedule:
-    - cron: "43 1,7,13,19 * * *"  # UTC, off the start of the hour
+    - cron: "43 1,13 * * *"  # UTC, off the start of the hour
   workflow_dispatch:
 
 permissions: {}
